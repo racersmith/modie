@@ -1,6 +1,6 @@
 /**
  * Integration and unit tests for `modie read` and equivalence with `modie show`.
- * Validates TASK-50, RULE-25, RULE-27, RULE-29, RULE-34, and RULE-35.
+ * Validates RULE-25, RULE-27, RULE-29, RULE-34, and RULE-35.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
@@ -251,7 +251,7 @@ Detailed test context for read command.
   });
 });
 
-describe("Purged Show Command (TASK-50)", () => {
+describe("Purged Show Command", () => {
   let workspace: FixtureWorkspace;
 
   beforeEach(async () => {

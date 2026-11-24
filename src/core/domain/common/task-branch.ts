@@ -10,7 +10,7 @@ export const TASK_BRANCH_REGEX =
 
 /**
  * Normalizes a task identifier input to match against task IDs or slugs.
- * Examples: "TASK-7-1" -> "7-1", "7-1" -> "7-1", "task-7" -> "7".
+ * Examples: "TASK-<parent>-<seq>" -> "<parent>-<seq>", "7-1" -> "7-1", "task-<id>" -> "<id>".
  */
 export function normalizeTaskId(raw: string): string {
   const trimmed = raw.trim();
@@ -100,7 +100,7 @@ export function parseTaskBranch(
 
 /**
  * Parses the canonical task ID from a git branch name per RULE-28.
- * Supports standard task branches (`task/22-slug`, `task/TASK-22-slug`),
+ * Supports standard task branches (`task/<id>-slug`, `task/TASK-<id>-slug`),
  * subtask branches (`task/106-1-subtask-slug`), and prefixed tasks (`task/J101-slug`).
  * Returns null if the branch is not a task branch.
  */

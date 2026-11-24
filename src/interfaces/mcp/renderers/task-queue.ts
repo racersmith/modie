@@ -8,8 +8,8 @@ import type { TaskQueueItem } from "../../../core/index.ts";
 
 /**
  * Extracts normalized scope directory from a task relative path.
- * E.g., "src/interfaces/mcp/.modie/tasks/my-task.TASK-1.md" -> "src/interfaces/mcp"
- * or ".modie/tasks/root.TASK-2.md" -> "."
+ * E.g., "src/interfaces/mcp/.modie/tasks/my-task.TASK-<id>.md" -> "src/interfaces/mcp"
+ * or ".modie/tasks/root.TASK-<id>.md" -> "."
  */
 export function extractTaskScope(relPath: string): string {
   const normalized = relPath.replace(/\\/g, "/");

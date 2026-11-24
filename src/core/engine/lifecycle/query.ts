@@ -217,7 +217,7 @@ export async function resolveCurrentTask(
  * By default, strictly searches active .md files on disk.
  * When `options.history` is true, also searches completed task history and branches in Git.
  *
- * @param taskIdentifier Task ID (e.g. "TASK-9", "9"), slug, or filepath.
+ * @param taskIdentifier Task ID (e.g. "TASK-<id>", "9"), slug, or filepath.
  * @param options Query options including cwd and history flag.
  */
 export async function getTaskStatus(

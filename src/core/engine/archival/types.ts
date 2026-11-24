@@ -8,7 +8,7 @@ import type { WorkspaceContext } from "../context/types.ts";
 
 export interface ArchiveArtifactOptions {
   /**
-   * Target artifact identifier: tag (e.g. "ADR-3", "RULE-8"), slug, or file path.
+   * Target artifact identifier: tag (e.g. "ADR-<id>", "RULE-8"), slug, or file path.
    */
   tag: string;
 
@@ -35,7 +35,7 @@ export interface ArchiveArtifactOptions {
 
 export interface ArchiveArtifactResult {
   /**
-   * Canonical uppercase tag, e.g. "ADR-3", "RULE-8".
+   * Canonical uppercase tag, e.g. "ADR-<id>", "RULE-8".
    */
   tag: string;
 
@@ -75,7 +75,7 @@ export interface ArchiveArtifactResult {
   archivedRelativePath: string;
 
   /**
-   * New filename, e.g. "my-decision.ADR-3.ARCHIVED.md".
+   * New filename, e.g. "my-decision.ADR-<id>.ARCHIVED.md".
    */
   archivedFilename: string;
 

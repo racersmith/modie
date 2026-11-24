@@ -1,6 +1,6 @@
 /**
  * Integration and unit tests for `modie scope`.
- * Validates TASK-51, RULE-6, RULE-8, RULE-12, RULE-25, RULE-27, RULE-34 and RULE-35.
+ * Validates RULE-6, RULE-8, RULE-12, RULE-25, RULE-27, RULE-34 and RULE-35.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";

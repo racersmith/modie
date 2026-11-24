@@ -287,7 +287,7 @@ describe("Task Creation Service - End-to-End Task Creation via Public API (RULE-
   it("[RULE-21][RULE-34][RULE-35] should prevent zombie task resurrection for completed task IDs in git history", async () => {
     await workspace.initGit({ defaultBranch: "dev" });
 
-    // Create and delete TASK-1 in git
+    // Create and delete initial task in git
     const dummyTask = await workspace.createTask({
       id: 1,
       slug: "dummy",
@@ -299,7 +299,7 @@ describe("Task Creation Service - End-to-End Task Creation via Public API (RULE-
     await workspace.remove(dummyTask);
     await workspace.gitCommit("chore: delete");
 
-    // Next monotonic creation in workspace advances to TASK-2 (never reuses deleted TASK-1)
+    // Next monotonic creation in workspace advances to id 2 (never reuses deleted task id 1)
     const res = await createTask({
       title: "New Task After Deletion",
       cwd: workspace.cwd,

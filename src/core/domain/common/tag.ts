@@ -68,8 +68,8 @@ export function formatArtifactTag(
 /**
  * Parses a raw tag string into its canonical subtype and ID components.
  * Examples: "RULE-29" -> { subtype: "RULE", id: "29", tag: "RULE-29" }
- *           "adr-6" -> { subtype: "ADR", id: "6", tag: "ADR-6" }
- *           "task-12" -> { subtype: "TASK", id: "12", tag: "TASK-12" }
+ *           "adr-<id>" -> { subtype: "ADR", id: "<id>", tag: "ADR-<id>" }
+ *           "task-<id>" -> { subtype: "TASK", id: "<id>", tag: "TASK-<id>" }
  */
 export function parseCanonicalTag(
   raw: string,
@@ -92,7 +92,7 @@ export function parseCanonicalTag(
     return null;
   }
   // Prevent matching lowercase English words like "rule-based" or "task-oriented".
-  // A lowercase tag must have a numeric component in its ID (e.g. "rule-1", "task-2-1").
+  // A lowercase tag must have a numeric component in its ID (e.g. "rule-1", "rule-2-1").
   if (rawSubtype === rawSubtype.toLowerCase() && !/\d/.test(id)) {
     return null;
   }

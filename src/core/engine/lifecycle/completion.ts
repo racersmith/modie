@@ -276,7 +276,7 @@ export async function getTask(
  * Checks or unchecks an acceptance criteria item in a TASK markdown artifact.
  * Follows RULE-22 and preserves all surrounding markdown formatting and frontmatter.
  *
- * @param taskIdentifier Task ID (e.g. "TASK-7-1", "7-1"), slug, or filepath (optional when on a task branch).
+ * @param taskIdentifier Task ID (e.g. "TASK-<parent>-<seq>", "7-1"), slug, or filepath (optional when on a task branch).
  * @param itemIndex 1-based index of the acceptance criteria item (e.g. 1 for first item).
  * @param options Options including desired completed state (default: true).
  */
@@ -404,7 +404,7 @@ export async function checkTaskItem(
  * Deletes the ephemeral task file from the working tree per RULE-21.
  * Optionally executes the atomic two-phase Git commit ceremony per RULE-21.
  *
- * @param taskIdentifier Task ID (e.g. "TASK-7-1", "7-1"), slug, or filepath.
+ * @param taskIdentifier Task ID (e.g. "TASK-<parent>-<seq>", "7-1"), slug, or filepath.
  * @param options Options controlling force completion, artifact deletion, and Git commits.
  */
 export async function completeTask(

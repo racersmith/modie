@@ -70,7 +70,7 @@ describe("Core Rule Creation - Supersession & Bidirectional Frontmatter (RULE-3,
   it("[RULE-4][RULE-34] should update predecessor rule that already has YAML frontmatter", async () => {
     const workspace = await createFixtureWorkspace("rule-supersession-fm-");
 
-    // Seed ADR-1
+    // Seed predecessor ADR
     const adr1 = await workspace.createAdr({
       id: 1,
       slug: "base-architecture",
@@ -78,7 +78,7 @@ describe("Core Rule Creation - Supersession & Bidirectional Frontmatter (RULE-3,
       context: "Base ADR",
     });
 
-    // Seed RULE-1 with existing frontmatter linking to ADR-1
+    // Seed predecessor RULE with existing frontmatter linking to predecessor ADR
     const rule1 = await workspace.createRule({
       id: 1,
       slug: "first-rule",

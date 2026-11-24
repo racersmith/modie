@@ -49,7 +49,7 @@ export function computeAncestralScopes(
  * Bidirectionally resolves architectural scope boundaries, enclosing .modie root,
  * ancestral rule chains, and active tasks for an artifact identifier or filesystem path.
  *
- * @param targetOrIdentifier Artifact tag (e.g. RULE-6, TASK-51), slug, or filesystem path.
+ * @param targetOrIdentifier Artifact tag (e.g. RULE-6, TASK-<id>), slug, or filesystem path.
  * @param options Workspace configuration options.
  */
 export async function resolveScope(

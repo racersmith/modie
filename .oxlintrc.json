@@ -7,7 +7,7 @@
   "rules": {
     "complexity": ["error", 50],
     "max-lines": [
-      "warn",
+      "error",
       {
         "max": 500,
         "skipBlankLines": true,
@@ -17,7 +17,21 @@
   },
   "overrides": [
     {
-      "files": ["**/*.test.ts", "**/*.spec.ts", "scripts/**"],
+      "files": ["**/*.test.ts", "**/*.spec.ts"],
+      "rules": {
+        "max-lines": [
+          "warn",
+          {
+            "max": 650,
+            "skipBlankLines": true,
+            "skipComments": true
+          }
+        ],
+        "no-unused-vars": "allow"
+      }
+    },
+    {
+      "files": ["scripts/**"],
       "rules": {
         "max-lines": "allow",
         "no-unused-vars": "allow"

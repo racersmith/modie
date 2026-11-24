@@ -113,7 +113,7 @@ describe("Task Queue Query Service - DAG Readiness Evaluation (RULE-18)", () => 
     const queue = await queryTaskQueue({ cwd: workspace.cwd });
     expect(queue.length).toBe(1);
     expect(queue[0]!.id).toBe(taskB.id);
-    // Per ADR-6 Section 3, absence from disk signifies satisfied prerequisite
+    // Absence from disk signifies a satisfied prerequisite (RULE-18, RULE-21)
     expect(queue[0]!.readiness).toBe("READY");
     expect(queue[0]!.blockedBy).toEqual([]);
   });

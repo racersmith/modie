@@ -36,7 +36,7 @@ describe("CLI References Command - Execution & Stream Separation (RULE-25, RULE-
       context: "Foundational ADR.",
     });
 
-    // 2. Rules linking to ADR-4
+    // 2. Rules linking to foundational ADR
     await workspace.createRule({
       id: 25,
       slug: "interface-core-decoupling",
