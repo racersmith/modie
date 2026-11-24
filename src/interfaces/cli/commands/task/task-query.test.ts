@@ -266,7 +266,7 @@ describe("CLI Task Status - Deep Inspection & Stream Separation (RULE-22, RULE-2
 
     // 2. Checkout task branch: task/701-active-feature
     const branchName = `task/701-${task.slug}`;
-    await Bun.$`git checkout -b ${branchName}`.cwd(workspace.cwd).quiet();
+    await workspace.gitCheckout(branchName, { create: true });
 
     // Bare `task status` should now automatically resolve task
     const branchStatus = await captureCli(["task", "status"], workspace.cwd);
@@ -324,13 +324,8 @@ describe("CLI Task Status - Deep Inspection & Stream Separation (RULE-22, RULE-2
       criteria: [{ text: "Shipped item", completed: true }],
     });
 
-    await Bun.$`git add .`.cwd(workspace.cwd).quiet();
     await workspace.gitCommit(`feat(${task.tag}): ${task.slug}`);
-    await workspace.remove(task);
-    await Bun.$`git add -u`.cwd(workspace.cwd).quiet();
-    await workspace.gitCommit(
-      `chore(task): delete completed ${task.tag} artifact`,
-    );
+    await workspace.completeTaskArtifact(task);
 
     // 1. Without --history: strict active resolution rejects deleted task
     const strictRes = await captureCli(["task", "status", task.tag], workspace.cwd);

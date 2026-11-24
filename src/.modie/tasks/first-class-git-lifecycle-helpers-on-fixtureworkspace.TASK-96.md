@@ -28,8 +28,8 @@ Starting points:
 
 # Acceptance Criteria
 
-- [ ] FixtureWorkspace exposes declarative Git helpers for committing files, executing task artifact deletion commits, inspecting current branch and commit hashes, and checking or deleting local branches
-- [ ] Core lifecycle, CLI task branching/query, and MCP lifecycle test suites use FixtureWorkspace Git helpers in place of duplicated raw shell ceremony
-- [ ] Fixture testing modules remain modular and within repository file-length lint limits without altering test isolation guarantees
-- [ ] All repository verification checks and lint pass with zero warnings
-- [ ] User Review
+- [x] FixtureWorkspace exposes declarative Git helpers for committing files, executing task artifact deletion commits, inspecting current branch and commit hashes, and checking or deleting local branches
+- [x] Core lifecycle, CLI task branching/query, and MCP lifecycle test suites use FixtureWorkspace Git helpers in place of duplicated raw shell ceremony
+- [x] Fixture testing modules remain modular and within repository file-length lint limits without altering test isolation guarantees
+- [x] All repository verification checks and lint pass with zero warnings
+- [x] User Review

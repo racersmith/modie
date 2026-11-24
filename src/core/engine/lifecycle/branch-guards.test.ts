@@ -5,7 +5,10 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { formatArtifactTag } from "../../domain/index.ts";
-import type { FixtureWorkspace } from "../../platform/testing/index.ts";
+import {
+  createFixtureWorkspace,
+  type FixtureWorkspace,
+} from "../../platform/testing/index.ts";
 import { defaultVcsAdapter } from "../../platform/vcs/git-cli-adapter.ts";
 import {
   assertNoActiveSubtasks,
@@ -28,20 +31,17 @@ import {
   ForeignBranchAncestryError,
   TaskIncompleteError,
 } from "./errors.ts";
-import {
-  branchExistsInGit,
-  commitFile,
-  completeTaskInGit,
-  createBranchingWorkspace,
-  getCurrentBranch,
-  getHeadHash,
-} from "./test-helpers.ts";
 
 describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-28)", () => {
   let workspace: FixtureWorkspace;
 
   beforeEach(async () => {
-    workspace = await createBranchingWorkspace("modie-guard-test-");
+    workspace = await createFixtureWorkspace("modie-guard-test-");
+    await workspace.initGit({
+      defaultBranch: "main",
+      trunkBranch: "dev",
+      protectedBranches: ["main"],
+    });
   });
 
   afterEach(async () => {
@@ -239,7 +239,7 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
       protectedBranches: ["main"],
     };
 
-    await Bun.$`git branch task/210-1-child`.cwd(workspace.cwd).quiet();
+    await workspace.gitCreateBranch("task/210-1-child");
 
     let thrown: unknown;
     try {
@@ -266,7 +266,7 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
       ),
     ).resolves.toBeUndefined();
 
-    await Bun.$`git branch -D task/210-1-child`.cwd(workspace.cwd).quiet();
+    await workspace.gitDeleteBranch("task/210-1-child", true);
     await expect(
       assertNoActiveSubtasks(
         defaultVcsAdapter,
@@ -308,8 +308,7 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
     });
     await workspace.gitCommit(`docs: add ${taskA.tag}`);
     await startTaskBranch(taskA.tag, { cwd: workspace.cwd });
-    await commitFile(
-      workspace,
+    await workspace.commitFile(
       "parent-work.txt",
       "unmerged parent work\n",
       "feat: unmerged work on task 301",
@@ -320,11 +319,9 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
       slug: "leaked-child",
       criteria: [{ text: "Item", completed: true }],
     });
-    await Bun.$`git checkout -b task/302-${taskB.slug}`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitCheckout(`task/302-${taskB.slug}`, { create: true });
     await workspace.gitCommit(`feat(${taskB.tag}): task on leaked branch`);
-    await completeTaskInGit(workspace, taskB);
+    await workspace.completeTaskArtifact(taskB);
 
     let thrown: unknown;
     try {
@@ -339,7 +336,7 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
     expect(ancErr.targetBranch).toBe("dev");
     expect(ancErr.foreignTaskBranch).toBe(`task/301-${taskA.slug}`);
 
-    await Bun.$`git checkout dev`.cwd(workspace.cwd).quiet();
+    await workspace.gitCheckout("dev");
     const taskC = await workspace.createTask({
       id: 303,
       slug: "clean-root",
@@ -347,7 +344,7 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
     });
     await workspace.gitCommit(`docs: add ${taskC.tag}`);
     await startTaskBranch(taskC.tag, { cwd: workspace.cwd });
-    await completeTaskInGit(workspace, taskC);
+    await workspace.completeTaskArtifact(taskC);
 
     const cleanMerge = await mergeTaskBranch(taskC.tag, {
       cwd: workspace.cwd,
@@ -400,9 +397,7 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
     ).rejects.toThrow(/from subtask branch .* Subtasks cannot spawn nested/);
 
     const sub2Tag = formatArtifactTag("TASK", "304-2");
-    await Bun.$`git checkout task/304-${parent.slug}`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitCheckout(`task/304-${parent.slug}`);
     const sub2 = await workspace.createTask({
       id: "304-2",
       slug: "wrong-base-sub",
@@ -415,16 +410,13 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
       startTaskBranch(sub2.tag, { base: "dev", cwd: workspace.cwd }),
     ).rejects.toThrow(/Subtasks must branch from their parent task branch/);
 
-    await Bun.$`git checkout dev`.cwd(workspace.cwd).quiet();
-    await commitFile(
-      workspace,
+    await workspace.gitCheckout("dev");
+    await workspace.commitFile(
       "trunk-advance.txt",
       "trunk commit\n",
       "feat: advance dev ahead of parent",
     );
-    await Bun.$`git branch task/304-2-${sub2.slug} dev`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitCreateBranch(`task/304-2-${sub2.slug}`, "dev");
 
     await expect(
       startTaskBranch(sub2.tag, { cwd: workspace.cwd }),
@@ -438,15 +430,14 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
       slug: "dirty-tree",
       criteria: [{ text: "Item", completed: true }],
     });
-    await commitFile(
-      workspace,
+    await workspace.commitFile(
       "tracked.txt",
       "v1\n",
       `docs: add ${task.tag} and tracked.txt`,
     );
 
     await startTaskBranch(task.tag, { cwd: workspace.cwd });
-    await completeTaskInGit(workspace, task);
+    await workspace.completeTaskArtifact(task);
 
     await workspace.writeFile("tracked.txt", "uncommitted v2\n");
 
@@ -463,7 +454,7 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
       startTaskBranch(otherTask.tag, { base: "dev", cwd: workspace.cwd }),
     ).rejects.toThrow(/Cannot start task branch with uncommitted tracked/);
 
-    await Bun.$`git checkout -- tracked.txt`.cwd(workspace.cwd).quiet();
+    await workspace.gitRestore("tracked.txt");
     const mergeRes = await mergeTaskBranch(task.tag, { cwd: workspace.cwd });
     expect(mergeRes.targetBranch).toBe("dev");
   });
@@ -477,18 +468,16 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
       criteria: [{ text: "Done", completed: true }],
     });
     await workspace.gitCommit(`docs: add ${unstartedTask.tag}`);
-    const headBeforeUnstarted = await getHeadHash(workspace);
+    const headBeforeUnstarted = await workspace.gitHeadHash();
 
     await expect(
       completeAndMergeTask(unstartedTask.tag, { cwd: workspace.cwd }),
     ).rejects.toThrow(/Task branch "task\/310-no-source-branch" does not exist/);
-    expect(await getHeadHash(workspace)).toBe(headBeforeUnstarted);
+    expect(await workspace.gitHeadHash()).toBe(headBeforeUnstarted);
     expect(await workspace.fileExists(unstartedTask.filepath)).toBe(true);
 
     // 2. Missing target branch (deleted recorded origin branch & missing explicit target)
-    await Bun.$`git checkout -b feat/ephemeral-preflight`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitCheckout("feat/ephemeral-preflight", { create: true });
     const missingTargetTask = await workspace.createTask({
       id: 311,
       slug: "missing-target",
@@ -497,16 +486,14 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
     await workspace.gitCommit(`docs: add ${missingTargetTask.tag}`);
     await startTaskBranch(missingTargetTask.tag, { cwd: workspace.cwd });
     await workspace.writeFile("pending-work.txt", "unsaved work\n");
-    const headBeforeMissingTarget = await getHeadHash(workspace);
+    const headBeforeMissingTarget = await workspace.gitHeadHash();
 
-    await Bun.$`git branch -D feat/ephemeral-preflight`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitDeleteBranch("feat/ephemeral-preflight", true);
 
     await expect(
       completeAndMergeTask(missingTargetTask.tag, { cwd: workspace.cwd }),
     ).rejects.toThrow(/Cannot merge into recorded origin branch/);
-    expect(await getHeadHash(workspace)).toBe(headBeforeMissingTarget);
+    expect(await workspace.gitHeadHash()).toBe(headBeforeMissingTarget);
     expect(await workspace.fileExists(missingTargetTask.filepath)).toBe(true);
     expect(await workspace.readFile("pending-work.txt")).toBe("unsaved work\n");
 
@@ -516,7 +503,7 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
         cwd: workspace.cwd,
       }),
     ).rejects.toThrow(/Branch does not exist in local git repository/);
-    expect(await getHeadHash(workspace)).toBe(headBeforeMissingTarget);
+    expect(await workspace.gitHeadHash()).toBe(headBeforeMissingTarget);
     expect(await workspace.fileExists(missingTargetTask.filepath)).toBe(true);
 
     // Retry with valid target succeeds atomically
@@ -526,7 +513,7 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
     });
     expect(recovered.completion.deleted).toBe(true);
     expect(recovered.merge.targetBranch).toBe("dev");
-    expect(await getCurrentBranch(workspace)).toBe("dev");
+    expect(await workspace.gitCurrentBranch()).toBe("dev");
     expect(await workspace.readFile("pending-work.txt")).toBe("unsaved work\n");
 
     // 3. Active child subtask branch blocks parent completion atomically
@@ -546,11 +533,9 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
     });
     await workspace.gitCommit(`docs: add ${childTask.tag}`);
     await startTaskBranch(childTask.tag, { cwd: workspace.cwd });
-    await Bun.$`git checkout task/312-preflight-parent`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitCheckout("task/312-preflight-parent");
     await workspace.writeFile("parent-pending.txt", "parent work\n");
-    const headBeforeSubtaskGuard = await getHeadHash(workspace);
+    const headBeforeSubtaskGuard = await workspace.gitHeadHash();
 
     let subtaskErr: unknown;
     try {
@@ -559,15 +544,13 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
       subtaskErr = err;
     }
     expect(subtaskErr).toBeInstanceOf(ActiveSubtaskPendingError);
-    expect(await getHeadHash(workspace)).toBe(headBeforeSubtaskGuard);
+    expect(await workspace.gitHeadHash()).toBe(headBeforeSubtaskGuard);
     expect(await workspace.fileExists(parentTask.filepath)).toBe(true);
     expect(await workspace.readFile("parent-pending.txt")).toBe("parent work\n");
 
     // Clean up parent working tree and finish child so parent preflight succeeds
     await workspace.remove("parent-pending.txt");
-    await Bun.$`git checkout task/312-1-preflight-child`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitCheckout("task/312-1-preflight-child");
     const childResult = await completeAndMergeTask(childTask.tag, {
       cwd: workspace.cwd,
     });
@@ -582,7 +565,7 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
       cwd: workspace.cwd,
     });
     expect(parentResult.merge.targetBranch).toBe("dev");
-    expect(await branchExistsInGit(workspace, "task/312-preflight-parent")).toBe(
+    expect(await workspace.gitBranchExists("task/312-preflight-parent")).toBe(
       false,
     );
 
@@ -594,8 +577,7 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
     });
     await workspace.gitCommit(`docs: add ${foreignTask.tag}`);
     await startTaskBranch(foreignTask.tag, { cwd: workspace.cwd });
-    await commitFile(
-      workspace,
+    await workspace.commitFile(
       "foreign-only.txt",
       "unmerged foreign commit\n",
       "feat: foreign work",
@@ -606,12 +588,10 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
       slug: "leaked-preflight",
       criteria: [{ text: "Done", completed: true }],
     });
-    await Bun.$`git checkout -b task/314-leaked-preflight`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitCheckout("task/314-leaked-preflight", { create: true });
     await workspace.gitCommit(`docs: add ${leakedTask.tag}`);
     await workspace.writeFile("leaked-pending.txt", "pending\n");
-    const headBeforeForeignGuard = await getHeadHash(workspace);
+    const headBeforeForeignGuard = await workspace.gitHeadHash();
 
     let foreignErr: unknown;
     try {
@@ -620,7 +600,7 @@ describe("Pre-Merge Guard Decomposition & Domain Errors (RULE-21, RULE-22, RULE-
       foreignErr = err;
     }
     expect(foreignErr).toBeInstanceOf(ForeignBranchAncestryError);
-    expect(await getHeadHash(workspace)).toBe(headBeforeForeignGuard);
+    expect(await workspace.gitHeadHash()).toBe(headBeforeForeignGuard);
     expect(await workspace.fileExists(leakedTask.filepath)).toBe(true);
     expect(await workspace.readFile("leaked-pending.txt")).toBe("pending\n");
   });

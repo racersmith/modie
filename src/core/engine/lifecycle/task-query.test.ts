@@ -308,16 +308,11 @@ describe("Task Status Inspection Service - getTaskStatus (RULE-22)", () => {
       ],
     });
 
-    // Execute two-phase commit completion ceremony (ADR-6, RULE-21)
-    await Bun.$`git add .`.cwd(workspace.cwd).quiet();
+    // Execute two-phase commit completion ceremony (RULE-21)
     await workspace.gitCommit(
       `feat(${completedTask.tag}): ${completedTask.slug}`,
     );
-    await workspace.remove(completedTask);
-    await Bun.$`git add -u`.cwd(workspace.cwd).quiet();
-    await workspace.gitCommit(
-      `chore(task): delete completed ${completedTask.tag} artifact`,
-    );
+    await workspace.completeTaskArtifact(completedTask);
 
     // 1. Default getTaskStatus strictly checks active .md files on disk and rejects completed task
     await expect(
