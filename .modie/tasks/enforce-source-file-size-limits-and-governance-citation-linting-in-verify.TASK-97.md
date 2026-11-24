@@ -27,8 +27,8 @@ Starting points:
 
 # Acceptance Criteria
 
-- [ ] Linter configuration enforces the production source file length limit as a hard error and surfaces oversized test files via a soft warning threshold
-- [ ] The repository verification runner includes a fast governance citation check that detects forbidden ephemeral task and decision-record citations in code comments, docstrings, and test titles
-- [ ] Any pre-existing forbidden task or decision-record citations in repository source comments or test titles are resolved so the new verification check passes cleanly
-- [ ] All repository verification checks pass including the new governance citation check with zero lint errors
-- [ ] User Review
+- [x] Linter configuration enforces the production source file length limit as a hard error and surfaces oversized test files via a soft warning threshold
+- [x] The repository verification runner includes a fast governance citation check that detects forbidden ephemeral task and decision-record citations in code comments, docstrings, and test titles
+- [x] Any pre-existing forbidden task or decision-record citations in repository source comments or test titles are resolved so the new verification check passes cleanly
+- [x] All repository verification checks pass including the new governance citation check with zero lint errors
+- [x] User Review

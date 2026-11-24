@@ -158,7 +158,7 @@ export function findDeepestCommonAncestor(
 }
 
 /**
- * Resolves normalized scope directory and target directory for an indexable artifact per RULE-8, and ADR-10.
+ * Resolves normalized scope directory and target directory for an indexable artifact per RULE-8.
  *
  * Normalizes architectural scope by stripping recognized container segments:
  * - `<dir>/.modie/rules/` -> Scope: `<dir>`, Target: `<dir>/.modie/rules`

@@ -15,7 +15,7 @@ export type ArtifactSubtype = (StandardIndexableSubtype | (string & {})) & {
 declare const TagBrand: unique symbol;
 
 /**
- * Branded canonical artifact tag (e.g. "RULE-1", "ADR-6", "TASK-13").
+ * Branded canonical artifact tag (e.g. "RULE-1", "ADR-<id>", "TASK-<id>").
  */
 export type ArtifactTag = string & {
   readonly [TagBrand]?: true;
@@ -40,7 +40,7 @@ export interface ParsedArtifactFilename {
   id: string;
 
   /**
-   * Full canonical tag, e.g. "RULE-1", "ADR-6", "TASK-13".
+   * Full canonical tag, e.g. "RULE-1", "ADR-<id>", "TASK-<id>".
    */
   tag: ArtifactTag;
 
@@ -75,7 +75,7 @@ export interface DiscoveredArtifact {
 
 export interface ResolvedArtifact {
   /**
-   * Canonical uppercase tag, e.g. "RULE-1", "ADR-6", "TASK-12".
+   * Canonical uppercase tag, e.g. "RULE-1", "ADR-<id>", "TASK-<id>".
    */
   tag: string;
 

@@ -1,7 +1,6 @@
 /**
-/**
  * Artifact Least-Scope Placement and Relocation Auditing Engine Service.
- * Implements RULE-6, RULE-8, RULE-12, RULE-16, RULE-17, and ADR-10.
+ * Implements RULE-6, RULE-8, RULE-12, RULE-16, and RULE-17.
  */
 
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";

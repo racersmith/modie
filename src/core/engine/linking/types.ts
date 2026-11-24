@@ -45,12 +45,12 @@ export interface ValidatedLinkContext {
 
 export interface MutateArtifactLinkOptions extends ValidateLinkOptions {
   /**
-   * Source artifact tag (e.g. "RULE-16", "ADR-5"), slug, or file path.
+   * Source artifact tag (e.g. "RULE-16", "ADR-<id>"), slug, or file path.
    */
   source: string;
 
   /**
-   * Target artifact tag (e.g. "ADR-5", "RULE-13"), slug, or file path.
+   * Target artifact tag (e.g. "ADR-<id>", "RULE-13"), slug, or file path.
    */
   target: string;
 }

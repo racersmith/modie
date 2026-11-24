@@ -147,7 +147,7 @@ export interface ValidateLinkTargetOptions {
   cwd?: string;
   workspace?: WorkspaceContext;
   /**
-   * Canonical tag of the source artifact (e.g. "RULE-1", "TASK-5").
+   * Canonical tag of the source artifact (e.g. "RULE-1", "TASK-<id>").
    * Optional because during artifact creation, the new artifact has not yet
    * been written to disk or assigned a tag. Provided during link/unlink operations
    * and task dependency validation to enforce self-reference prohibition and DAG acyclicity.

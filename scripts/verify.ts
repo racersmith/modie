@@ -8,6 +8,10 @@ const CHECKS = {
     name: "Lint",
     cmd: "oxlint",
   },
+  citations: {
+    name: "Citations",
+    cmd: "bun ./scripts/check-citations.ts",
+  },
   circular: {
     name: "Circular",
     cmd: "dpdm --no-warning --no-tree --exit-code circular:1 ./src/",

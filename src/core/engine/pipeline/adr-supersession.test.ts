@@ -16,7 +16,7 @@ describe("Core ADR Creation - Supersession & Bidirectional Frontmatter (RULE-4, 
   it("[RULE-4][RULE-14][RULE-34] should create an ADR with supersedes and update predecessor ADR frontmatter bidirectionally", async () => {
     const workspace = await createFixtureWorkspace("adr-supersession-");
 
-    // 1. Create predecessor ADR-1
+    // 1. Create predecessor ADR
     const adr1 = await workspace.createAdr({
       id: 1,
       slug: "single-database",
@@ -25,7 +25,7 @@ describe("Core ADR Creation - Supersession & Bidirectional Frontmatter (RULE-4, 
       decision: "Use SQLite.",
     });
 
-    // 2. Create superseding ADR-2 with supersedes option
+    // 2. Create superseding ADR with supersedes option
     const result = await createAdr({
       title: "Distributed Microservices Storage",
       contextSection: "Need horizontal scale.",
@@ -39,17 +39,17 @@ describe("Core ADR Creation - Supersession & Bidirectional Frontmatter (RULE-4, 
     expect(result.tag).toBe(expectedAdr2Tag);
     expect(result.artifact.supersedes).toEqual([adr1.tag]);
 
-    // 3. Verify new ADR-2 content has supersedes in frontmatter
+    // 3. Verify new ADR content has supersedes in frontmatter
     const adr2Content = await workspace.readFile(result.filepath);
     expect(adr2Content).toContain(`supersedes:\n  - ${adr1.tag}`);
 
-    // 4. Verify predecessor ADR-1 has been updated with superseded_by: - ADR-2
+    // 4. Verify predecessor ADR has been updated with superseded_by pointing to successor
     const adr1UpdatedContent = await workspace.readFile(adr1.filepath);
     expect(adr1UpdatedContent).toContain(
       `superseded_by:\n  - ${expectedAdr2Tag}`,
     );
 
-    // 5. Verify references query on ADR-1 detects supersession and does not treat ADR-2's supersedes as a blocking dependent
+    // 5. Verify references query on predecessor detects supersession and does not treat successor's supersedes as a blocking dependent
     const refs = await findArtifactReferences(adr1.tag, { cwd: workspace.cwd });
     expect(refs.archivalGuard.canArchive).toBe(true);
     expect(refs.archivalGuard.blockingCount).toBe(0);
@@ -82,7 +82,7 @@ describe("Core ADR Creation - Supersession & Bidirectional Frontmatter (RULE-4, 
       context: "Second concept.",
     });
 
-    // Create ADR-3 which also supersedes ADR-1
+    // Create third ADR which also supersedes the predecessor ADR
     const result = await createAdr({
       title: "Modular Subsystem Architecture",
       supersedes: adr1.tag,

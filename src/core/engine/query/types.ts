@@ -128,7 +128,7 @@ export interface ResolveArtifactOptions {
 
 export interface ListedArtifact {
   /**
-   * Canonical uppercase tag, e.g. "RULE-9", "ADR-4".
+   * Canonical uppercase tag, e.g. "RULE-9", "ADR-<id>".
    */
   tag: string;
 
@@ -254,7 +254,7 @@ export interface FoundInItem {
 
 export interface ArtifactFoundIn {
   /**
-   * Formal YAML frontmatter links (e.g. `links: [ADR-4]`, `depends_on: [TASK-20]`).
+   * Formal YAML frontmatter links (e.g. `links: [ADR-<id>]`, `depends_on: [TASK-<id>]`).
    */
   governanceLinks: FoundInItem[];
 

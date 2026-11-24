@@ -232,7 +232,7 @@ describe("Generic Declarative Artifact Pipeline (RULE-1, RULE-8, RULE-34, RULE-3
       "Each ArtifactDefinition owns both render and parse.",
     );
 
-    // 2. Create RULE linking to ADR-1
+    // 2. Create RULE linking to seeded ADR
     const ruleRes = await createArtifact(ruleDefinition, {
       title: "Single Parser Invariant",
       assertion:
@@ -257,7 +257,7 @@ describe("Generic Declarative Artifact Pipeline (RULE-1, RULE-8, RULE-34, RULE-3
       rawContent: ruleRes.markdown,
     });
 
-    // 3. Create TASK linking to ADR-1 and RULE-1
+    // 3. Create TASK linking to seeded ADR and RULE
     const taskRes = await createArtifact(taskDefinition, {
       title: "Consolidate Artifact Pipeline",
       contextSection: "Unify definitions and CLI flags.",

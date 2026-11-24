@@ -192,7 +192,7 @@ describe("Core Graph & Link Validation and Frontmatter Mutation (RULE-13..19, RU
     expect(adrToDescendantRule.relationship).toBe("links");
     expect(adrToDescendantRule.links).toEqual([coreRuleTag]);
 
-    // 4. ADR in src/core linking to ancestor ADR at root (ADR-5, RULE-14, RULE-19)
+    // 4. ADR in src/core linking to ancestor ADR at root (RULE-14, RULE-19)
     const adrToAncestorAdr = await linkArtifact({
       source: coreAdrTag,
       target: rootAdrTag,
@@ -345,7 +345,7 @@ describe("Core Graph & Link Validation and Frontmatter Mutation (RULE-13..19, RU
       }),
     ).rejects.toThrow(/RULE-17/);
 
-    // 5. ADR at root linking to descendant ADR in src/core (ADR-5, RULE-19 violation)
+    // 5. ADR at root linking to descendant ADR in src/core (RULE-19 violation)
     await expect(
       linkArtifact({
         source: rootAdrTag,
@@ -354,7 +354,7 @@ describe("Core Graph & Link Validation and Frontmatter Mutation (RULE-13..19, RU
       }),
     ).rejects.toThrow(/ADR-5/);
 
-    // 6. ADR in cli linking to sideways sibling ADR in mcp (ADR-5, RULE-19 violation)
+    // 6. ADR in cli linking to sideways sibling ADR in mcp (RULE-19 violation)
     await expect(
       linkArtifact({
         source: cliAdrTag,
@@ -723,7 +723,7 @@ describe("Core Graph & Link Validation and Frontmatter Mutation (RULE-13..19, RU
       }),
     ).rejects.toThrow(/RULE-17/);
 
-    // 5. ADR -> ADR ancestry checks (ADR-5, RULE-19)
+    // 5. ADR -> ADR ancestry checks (RULE-19)
     // Core ADR -> Root ADR (valid ancestor)
     const validAdrAdrLink = await validateLinkTarget(
       "ADR",
