@@ -5,115 +5,33 @@
  * RULE-18, RULE-19, RULE-25 and RULE-27.
  */
 
-import { z } from "zod";
+import { linkArtifact } from "../../../../core/index.ts";
 import {
-  linkArtifact,
-  type LinkMutationResult,
-} from "../../../../core/index.ts";
-import {
-  defineCommand,
-  type CliCommandDefinition,
-} from "../../framework/index.ts";
+  defineLinkMutationCommand,
+  linkMutationSchema,
+  type LinkMutationInput,
+} from "./shared.ts";
 
-export const linkSchema = z.object({
-  source: z
-    .string()
-    .min(1, "Source artifact identifier is required")
-    .describe("Source artifact tag (e.g. RULE-16, ADR-5), slug, or file path"),
-  target: z
-    .string()
-    .min(1, "Target artifact identifier is required")
-    .describe("Target artifact tag (e.g. ADR-5, RULE-13), slug, or file path"),
-  relationship: z
-    .enum(["links", "depends_on"])
-    .optional()
-    .describe(
-      "Optional explicit frontmatter relationship field override ('links' or 'depends_on'). Automatically inferred from artifact subtypes when omitted.",
-    ),
-  type: z
-    .enum(["links", "depends_on"])
-    .optional()
-    .describe(
-      "Optional alias for relationship ('links' or 'depends_on'). Automatically inferred when omitted.",
-    ),
-});
-
-export type LinkInput = z.infer<typeof linkSchema>;
+export const linkSchema = linkMutationSchema;
+export type LinkInput = LinkMutationInput;
 
 /**
  * Declarative definition for the root `modie link` command (`link_artifact` MCP tool).
  */
-export const linkCommand: CliCommandDefinition<
-  Record<string, any>,
-  LinkMutationResult,
-  typeof linkSchema
-> = defineCommand({
+export const linkCommand = defineLinkMutationCommand({
   id: "link_artifact",
   name: "link",
-  summaryUsage: "<source> <target>",
   usage: "modie link <source> <target> [options]",
   description: "Add a validated frontmatter link or dependency",
   agentGuidance:
     "Call this tool to add a frontmatter 'links' reference or 'depends_on' task dependency between two artifacts. Automatically infers 'depends_on' for task-to-task edges and 'links' for governance references, while strictly enforcing subtype compatibility, spatial ancestry/subtree scoping, and DAG acyclicity.",
   helpUsage: "modie link --help",
-  schema: linkSchema,
-  positionals: [
-    {
-      name: "source",
-      required: true,
-      missingError:
-        "Error: Missing required source artifact identifier. Usage: modie link <source> <target> [options]",
-    },
-    {
-      name: "target",
-      required: true,
-      missingError:
-        "Error: Missing required target artifact identifier. Usage: modie link <source> <target> [options]",
-    },
-  ],
-  flags: {
-    type: {
-      short: "t",
-      property: "relationship",
-      aliases: ["relationship"],
-      placeholder: "<links|depends_on>",
-      description:
-        "Explicit frontmatter relationship field override ('links' or 'depends_on')",
-    },
-  },
-  execute: async (input, context) => {
-    const relationship = input.relationship ?? input.type;
-    return linkArtifact({
-      source: input.source,
-      target: input.target,
-      relationship,
-      cwd: context.cwd,
-    });
-  },
-  render: (result, context) => {
-    context.stdout(result.relativePath);
-
+  mutate: linkArtifact,
+  formatStatus: (result, includePath) => {
+    const suffix = includePath ? ` in ${result.relativePath}` : "";
     if (result.changed) {
-      context.stderr(
-        `✓ Linked ${result.source.tag} -> ${result.target.tag} (${result.relationship}) in ${result.relativePath}`,
-      );
-    } else {
-      context.stderr(
-        `✓ Link ${result.source.tag} -> ${result.target.tag} (${result.relationship}) already present in ${result.relativePath}`,
-      );
+      return `✓ Linked ${result.source.tag} -> ${result.target.tag} (${result.relationship})${suffix}`;
     }
-  },
-  renderJson: (result, context) => {
-    context.stdout(JSON.stringify(result, null, 2));
-
-    if (result.changed) {
-      context.stderr(
-        `✓ Linked ${result.source.tag} -> ${result.target.tag} (${result.relationship})`,
-      );
-    } else {
-      context.stderr(
-        `✓ Link ${result.source.tag} -> ${result.target.tag} (${result.relationship}) already present`,
-      );
-    }
+    return `✓ Link ${result.source.tag} -> ${result.target.tag} (${result.relationship}) already present${suffix}`;
   },
 });

@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { resolveWorkspaceContext, type WorkspaceContext } from "../context/index.ts";
 import {
+  InvalidParameterError,
   buildAncestralScopes,
   parseArtifactFilename,
   parseCanonicalTag,
@@ -60,7 +61,10 @@ export async function resolveScope(
   const trimmed = targetOrIdentifier?.trim();
 
   if (!trimmed) {
-    throw new Error("Target path or artifact identifier is required.");
+    throw new InvalidParameterError(
+      "Target path or artifact identifier is required.",
+      { parameter: "path" },
+    );
   }
 
   // 1. Determine if input resolves to an indexable artifact
@@ -162,8 +166,9 @@ export async function resolveScope(
   const relFromRoot = relative(cwd, absPath).replace(/\\/g, "/");
 
   if (relFromRoot.startsWith("..") || isAbsolute(relFromRoot)) {
-    throw new Error(
+    throw new InvalidParameterError(
       `Invalid path "${trimmed}": path must reside within the workspace root.`,
+      { parameter: "path" },
     );
   }
 

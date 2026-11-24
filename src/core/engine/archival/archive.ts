@@ -5,7 +5,10 @@
 
 import { rename } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
-import { formatArtifactFilename } from "../../domain/index.ts";
+import {
+  InvalidParameterError,
+  formatArtifactFilename,
+} from "../../domain/index.ts";
 import { resolveArtifactByTag } from "../query/artifact-query.ts";
 import { findArtifactReferences } from "../query/references.ts";
 import { resolveWorkspaceContext } from "../context/index.ts";
@@ -27,7 +30,10 @@ export async function archiveArtifact(
   const cwd = ctx.root;
 
   if (!options.tag || options.tag.trim().length === 0) {
-    throw new Error("Target artifact identifier must be a non-empty string.");
+    throw new InvalidParameterError(
+      "Target artifact identifier must be a non-empty string.",
+      { parameter: "tag" },
+    );
   }
 
   // 1. Resolve artifact on disk across active and archived records

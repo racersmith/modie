@@ -13,6 +13,7 @@ import {
   relative,
   resolve,
 } from "node:path";
+import { InvalidParameterError } from "./errors.ts";
 import { toPosixRelative } from "./paths.ts";
 import type { IndexableSubtype } from "./types.ts";
 
@@ -276,8 +277,9 @@ export function resolveScopeDirectory(
 
   const relScope = toPosixRelative(normCwd, scopeDir);
   if (relScope.startsWith("..") || isAbsolute(relScope)) {
-    throw new Error(
+    throw new InvalidParameterError(
       `Invalid ${errorLabel} scope "${targetDirInput}": path must reside within the workspace root.`,
+      { parameter: "scope_dir" },
     );
   }
 

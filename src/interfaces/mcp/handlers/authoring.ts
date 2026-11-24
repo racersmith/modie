@@ -44,14 +44,13 @@ export async function handleCreateRule(
     workspace: ctx,
   });
 
-  const artifactObj = (res as any).artifact ?? {};
   return {
     tag: res.tag,
     kind: "RULE",
     filepath: res.filepath,
     relativePath: res.relativePath,
     scope: resolvedScopeDir,
-    validatedLinks: artifactObj.links ?? args.links ?? [],
+    validatedLinks: res.artifact.links ?? args.links ?? [],
   };
 }
 
@@ -82,14 +81,13 @@ export async function handleCreateAdr(
     workspace: ctx,
   });
 
-  const artifactObj = (res as any).artifact ?? {};
   return {
     tag: res.tag,
     kind: "ADR",
     filepath: res.filepath,
     relativePath: res.relativePath,
     scope: resolvedScopeDir,
-    validatedLinks: artifactObj.links ?? args.links ?? [],
+    validatedLinks: res.artifact.links ?? args.links ?? [],
   };
 }
 
