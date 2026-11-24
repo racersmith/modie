@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
@@ -9,7 +8,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { promisify } from "node:util";
 import {
   formatArtifactFilename,
   formatArtifactTag,
@@ -27,8 +25,11 @@ import {
   createWorkspaceContextSync,
   type WorkspaceContext,
 } from "../../engine/context/index.ts";
-
-const execFileAsync = promisify(execFile);
+import {
+  createFixtureGitHelpers,
+  type FixtureGitHelpers,
+  type FixturePathTarget,
+} from "./fixture-git.ts";
 
 // Ensure Symbol.asyncDispose compatibility across runtimes
 (Symbol as any).asyncDispose ??= Symbol("Symbol.asyncDispose");
@@ -120,13 +121,13 @@ export interface CreatedFixtureArtifact {
   isArchived: boolean;
 }
 
-export interface FixtureWorkspace {
+export interface FixtureWorkspace extends FixtureGitHelpers {
   cwd: string;
   context: WorkspaceContext;
   makeTag(subtype: string, id: number | string): string;
   resolve(...paths: string[]): string;
   mkdir(relativePath: string): Promise<string>;
-  remove(target: string | CreatedFixtureArtifact): Promise<void>;
+  remove(target: FixturePathTarget): Promise<void>;
   createArtifact(
     options: CreateFixtureArtifactOptions,
   ): Promise<CreatedFixtureArtifact>;
@@ -140,12 +141,6 @@ export interface FixtureWorkspace {
   fileExists(target: string | CreatedFixtureArtifact): Promise<boolean>;
   readJson<T = any>(target: string | CreatedFixtureArtifact): Promise<T>;
   writeFile(relativePath: string, content: string): Promise<string>;
-  initGit(options?: {
-    defaultBranch?: string;
-    initialCommit?: boolean;
-  }): Promise<void>;
-  gitCommit(message: string): Promise<string>;
-  gitCheckout(branch: string, options?: { create?: boolean }): Promise<void>;
   cleanup(): Promise<void>;
   [Symbol.asyncDispose](): Promise<void>;
 }
@@ -463,7 +458,7 @@ export async function createFixtureWorkspace(
       return targetDir;
     },
 
-    async remove(target: string | CreatedFixtureArtifact): Promise<void> {
+    async remove(target: FixturePathTarget): Promise<void> {
       const raw = typeof target === "string" ? target.trim() : target.filepath;
       const p = raw.startsWith("/") ? raw : join(cwd, raw);
       await rm(p, { recursive: true, force: true });
@@ -502,52 +497,12 @@ export async function createFixtureWorkspace(
       return targetPath;
     },
 
-    async initGit(options?: {
-      defaultBranch?: string;
-      initialCommit?: boolean;
-    }): Promise<void> {
-      const branch = options?.defaultBranch ?? "dev";
-      await execFileAsync("git", ["init", "-b", branch], { cwd });
-      await execFileAsync("git", ["config", "user.name", "Test Runner"], {
-        cwd,
-      });
-      await execFileAsync("git", ["config", "user.email", "test@example.com"], {
-        cwd,
-      });
-      await execFileAsync("git", ["config", "gc.auto", "0"], { cwd });
-      await execFileAsync("git", ["config", "core.compression", "0"], { cwd });
-      await execFileAsync("git", ["config", "commit.gpgsign", "false"], {
-        cwd,
-      });
-      await execFileAsync("git", ["config", "core.preloadindex", "true"], {
-        cwd,
-      });
-      if (options?.initialCommit ?? true) {
-        await execFileAsync(
-          "git",
-          ["commit", "--allow-empty", "-m", "chore: initial commit"],
-          { cwd },
-        );
-      }
-    },
-
-    async gitCommit(message: string): Promise<string> {
-      await execFileAsync("git", ["add", "-A"], { cwd });
-      const { stdout } = await execFileAsync("git", ["commit", "-m", message], {
-        cwd,
-      });
-      return stdout;
-    },
-
-    async gitCheckout(
-      branch: string,
-      options?: { create?: boolean },
-    ): Promise<void> {
-      const args = options?.create
-        ? ["checkout", "-b", branch]
-        : ["checkout", branch];
-      await execFileAsync("git", args, { cwd });
-    },
+    ...createFixtureGitHelpers({
+      cwd,
+      writeFile: (relativePath, content) =>
+        workspace.writeFile(relativePath, content),
+      remove: (target) => workspace.remove(target),
+    }),
 
     async cleanup(): Promise<void> {
       await rm(cwd, { recursive: true, force: true });

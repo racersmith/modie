@@ -269,3 +269,107 @@ describe("FixtureWorkspace - Architectural scopeDir Resolution (RULE-8, RULE-12,
     expect(parsedAdr.consequences).toBe("Domain consequences");
   });
 });
+
+describe("FixtureWorkspace - Declarative Git Lifecycle Helpers (RULE-21, RULE-28, RULE-34, RULE-35)", () => {
+  let workspace: FixtureWorkspace;
+
+  beforeEach(async () => {
+    workspace = await createFixtureWorkspace("fixture-git-helpers-test-");
+  });
+
+  afterEach(async () => {
+    await workspace.cleanup();
+  });
+
+  // @verifies RULE-28, RULE-34
+  it("[RULE-28][RULE-34] should initialize protected and trunk branch topology via initGit options", async () => {
+    await workspace.initGit({
+      defaultBranch: "main",
+      trunkBranch: "dev",
+      protectedBranches: ["main"],
+    });
+
+    expect(await workspace.gitCurrentBranch()).toBe("dev");
+    expect(await workspace.gitBranchExists("main")).toBe(true);
+    expect(await workspace.gitBranchExists("dev")).toBe(true);
+    expect(await workspace.gitBranchExists("non-existent")).toBe(false);
+
+    const config = await workspace.readJson(".modie/config.json");
+    expect(config).toEqual({
+      git: {
+        trunk: "dev",
+        protectedBranches: ["main"],
+      },
+    });
+  });
+
+  // @verifies RULE-21, RULE-34, RULE-35
+  it("[RULE-21][RULE-34][RULE-35] should commit files and execute task artifact deletion commits", async () => {
+    await workspace.initGit({ defaultBranch: "dev", initialCommit: true });
+    const initialHead = await workspace.gitHeadHash();
+
+    await workspace.commitFile("src/app.ts", "export const ok = true;\n", "feat: add app");
+    const afterFileHead = await workspace.gitHeadHash();
+    expect(afterFileHead).not.toBe(initialHead);
+    expect(await workspace.gitHeadHash("HEAD~1")).toBe(initialHead);
+
+    const task = await workspace.createTask({
+      id: 901,
+      slug: "git-helper-task",
+      criteria: [{ text: "Shipped", completed: true }],
+    });
+    await workspace.gitCommit(`docs: add ${task.tag}`);
+    expect(await workspace.fileExists(task)).toBe(true);
+
+    const beforeDeleteHead = await workspace.gitHeadHash();
+    await workspace.completeTaskArtifact(task);
+    expect(await workspace.fileExists(task)).toBe(false);
+    expect(await workspace.gitHeadHash()).not.toBe(beforeDeleteHead);
+  });
+
+  // @verifies RULE-28, RULE-34
+  it("[RULE-28][RULE-34] should manage branch creation, startPoint/detach checkouts, deletion, move, and restore", async () => {
+    await workspace.initGit({ defaultBranch: "dev", initialCommit: true });
+    const baseHead = await workspace.gitHeadHash();
+
+    await workspace.commitFile("tracked.txt", "v1\n", "feat: add tracked");
+    const v1Head = await workspace.gitHeadHash();
+
+    await workspace.gitCreateBranch("feat/at-base", baseHead);
+    expect(await workspace.gitBranchExists("feat/at-base")).toBe(true);
+    expect(await workspace.gitHeadHash("feat/at-base")).toBe(baseHead);
+
+    await workspace.gitCheckout("feat/from-parent", {
+      create: true,
+      startPoint: "HEAD~1",
+    });
+    expect(await workspace.gitCurrentBranch()).toBe("feat/from-parent");
+    expect(await workspace.gitHeadHash()).toBe(baseHead);
+
+    await workspace.commitFile("unmerged.txt", "branch-only\n", "feat: unmerged work");
+    await workspace.gitCheckout("dev");
+    expect(await workspace.gitCurrentBranch()).toBe("dev");
+
+    await workspace.gitDeleteBranch("feat/at-base");
+    expect(await workspace.gitBranchExists("feat/at-base")).toBe(false);
+
+    await expect(
+      workspace.gitDeleteBranch("feat/from-parent"),
+    ).rejects.toThrow();
+    await workspace.gitDeleteBranch("feat/from-parent", true);
+    expect(await workspace.gitBranchExists("feat/from-parent")).toBe(false);
+
+    await workspace.writeFile("tracked.txt", "dirty\n");
+    await workspace.gitRestore("tracked.txt");
+    expect(await workspace.readFile("tracked.txt")).toBe("v1\n");
+
+    await workspace.gitMove("tracked.txt", "renamed.txt");
+    await workspace.gitCommit("refactor: rename tracked");
+    expect(await workspace.fileExists("tracked.txt")).toBe(false);
+    expect(await workspace.fileExists("renamed.txt")).toBe(true);
+
+    await workspace.gitCheckout(v1Head, { detach: true });
+    expect(await workspace.gitCurrentBranch()).toBe("");
+    expect(await workspace.gitHeadHash()).toBe(v1Head);
+  });
+});

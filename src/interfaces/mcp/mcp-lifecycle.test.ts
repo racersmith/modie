@@ -186,12 +186,8 @@ describe("Cluster 2: Task Lifecycle State Machine Tools", () => {
       arguments: { task_id: featTaskTag, items: [1, 2] },
     });
     await harness.workspace.gitCommit("feat: verify criteria on root task");
-    await Bun.$`git branch -D feat/mcp-origin`
-      .cwd(harness.workspace.cwd)
-      .quiet();
-    const headBeforeMissingTarget = (
-      await Bun.$`git rev-parse HEAD`.cwd(harness.workspace.cwd).text()
-    ).trim();
+    await harness.workspace.gitDeleteBranch("feat/mcp-origin", true);
+    const headBeforeMissingTarget = await harness.workspace.gitHeadHash();
 
     const missingTargetRes = await harness.client.callTool({
       name: "complete_task",
@@ -201,9 +197,7 @@ describe("Cluster 2: Task Lifecycle State Machine Tools", () => {
     expect(getTextContent(missingTargetRes)).toContain(
       "Cannot merge into recorded origin branch",
     );
-    expect(
-      (await Bun.$`git rev-parse HEAD`.cwd(harness.workspace.cwd).text()).trim(),
-    ).toBe(headBeforeMissingTarget);
+    expect(await harness.workspace.gitHeadHash()).toBe(headBeforeMissingTarget);
 
     const stillOnDisk = await harness.workspace.readFile(
       `.modie/tasks/mcp-feature-root.${featTaskTag}.md`,
@@ -230,9 +224,6 @@ describe("Cluster 2: Task Lifecycle State Machine Tools", () => {
 
   // @verifies RULE-21, RULE-22, RULE-28, RULE-32, RULE-34, RULE-35
   it("complete_task should abort atomically without deleting artifact or creating commits on active subtask, foreign ancestry, or missing source branch", async () => {
-    const getHead = async () =>
-      (await Bun.$`git rev-parse HEAD`.cwd(harness.workspace.cwd).text()).trim();
-
     // 1. Missing source branch: calling complete_task before starting the task branch
     const unstartedTag = formatArtifactTag("TASK", 105);
     const unstartedTask = await harness.workspace.createTask({
@@ -242,7 +233,7 @@ describe("Cluster 2: Task Lifecycle State Machine Tools", () => {
       criteria: [{ text: "Done", completed: true }],
     });
     await harness.workspace.gitCommit(`docs: add ${unstartedTag}`);
-    const headBeforeUnstarted = await getHead();
+    const headBeforeUnstarted = await harness.workspace.gitHeadHash();
 
     const unstartedRes = await harness.client.callTool({
       name: "complete_task",
@@ -250,7 +241,7 @@ describe("Cluster 2: Task Lifecycle State Machine Tools", () => {
     });
     expect(unstartedRes.isError).toBe(true);
     expect(getTextContent(unstartedRes)).toContain("does not exist");
-    expect(await getHead()).toBe(headBeforeUnstarted);
+    expect(await harness.workspace.gitHeadHash()).toBe(headBeforeUnstarted);
     expect(await harness.workspace.fileExists(unstartedTask.filepath)).toBe(true);
 
     // 2. Active child subtask blocks parent complete_task atomically and allows clean retry
@@ -286,14 +277,12 @@ describe("Cluster 2: Task Lifecycle State Machine Tools", () => {
     });
     expect(startChildRes.isError).toBeFalsy();
 
-    await Bun.$`git checkout task/106-mcp-preflight-parent`
-      .cwd(harness.workspace.cwd)
-      .quiet();
+    await harness.workspace.gitCheckout("task/106-mcp-preflight-parent");
     await harness.client.callTool({
       name: "check_criteria",
       arguments: { task_id: parentTag, items: [1, 2] },
     });
-    const headBeforeActiveSubtask = await getHead();
+    const headBeforeActiveSubtask = await harness.workspace.gitHeadHash();
 
     const blockedParentRes = await harness.client.callTool({
       name: "complete_task",
@@ -303,14 +292,12 @@ describe("Cluster 2: Task Lifecycle State Machine Tools", () => {
     expect(getTextContent(blockedParentRes)).toContain(
       "Active child subtask branch",
     );
-    expect(await getHead()).toBe(headBeforeActiveSubtask);
+    expect(await harness.workspace.gitHeadHash()).toBe(headBeforeActiveSubtask);
     expect(await harness.workspace.fileExists(parentTask.filepath)).toBe(true);
 
     // Commit criteria check, complete child subtask, then retry parent complete_task cleanly
     await harness.workspace.gitCommit("chore: check parent criteria");
-    await Bun.$`git checkout task/106-1-mcp-preflight-child`
-      .cwd(harness.workspace.cwd)
-      .quiet();
+    await harness.workspace.gitCheckout("task/106-1-mcp-preflight-child");
     await harness.client.callTool({
       name: "check_criteria",
       arguments: { task_id: childTag, items: [1, 2] },
@@ -341,8 +328,11 @@ describe("Cluster 2: Task Lifecycle State Machine Tools", () => {
       name: "start_task",
       arguments: { task_id: foreignTag },
     });
-    await harness.workspace.writeFile("foreign-mcp.txt", "foreign work\n");
-    await harness.workspace.gitCommit("feat: foreign unmerged work");
+    await harness.workspace.commitFile(
+      "foreign-mcp.txt",
+      "foreign work\n",
+      "feat: foreign unmerged work",
+    );
 
     const leakedTag = formatArtifactTag("TASK", 108);
     const leakedTask = await harness.workspace.createTask({
@@ -351,12 +341,12 @@ describe("Cluster 2: Task Lifecycle State Machine Tools", () => {
       title: "MCP Leaked",
       criteria: [{ text: "Done", completed: true }],
     });
-    await Bun.$`git checkout -b task/108-mcp-leaked`
-      .cwd(harness.workspace.cwd)
-      .quiet();
+    await harness.workspace.gitCheckout("task/108-mcp-leaked", {
+      create: true,
+    });
     await harness.workspace.gitCommit(`docs: add ${leakedTag}`);
     await harness.workspace.writeFile("leaked-mcp-dirty.txt", "dirty work\n");
-    const headBeforeForeign = await getHead();
+    const headBeforeForeign = await harness.workspace.gitHeadHash();
 
     const foreignBlockedRes = await harness.client.callTool({
       name: "complete_task",
@@ -366,7 +356,7 @@ describe("Cluster 2: Task Lifecycle State Machine Tools", () => {
     expect(getTextContent(foreignBlockedRes)).toContain(
       "contains unmerged commit",
     );
-    expect(await getHead()).toBe(headBeforeForeign);
+    expect(await harness.workspace.gitHeadHash()).toBe(headBeforeForeign);
     expect(await harness.workspace.fileExists(leakedTask.filepath)).toBe(true);
     expect(await harness.workspace.readFile("leaked-mcp-dirty.txt")).toBe(
       "dirty work\n",

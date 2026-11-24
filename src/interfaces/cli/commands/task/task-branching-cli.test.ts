@@ -12,21 +12,11 @@ describe("CLI Task Start & Merge - Execution & Stream Separation (RULE-25, RULE-
 
   beforeEach(async () => {
     workspace = await createFixtureWorkspace("modie-cli-branch-");
-    await workspace.initGit({ defaultBranch: "main", initialCommit: true });
-
-    // Create dev trunk branch
-    await Bun.$`git checkout -b dev`.cwd(workspace.cwd).quiet();
-
-    // Create .modie/config.json with protected: ["main"], trunk: "dev"
-    await workspace.writeFile(
-      ".modie/config.json",
-      JSON.stringify({
-        git: {
-          trunk: "dev",
-          protectedBranches: ["main"],
-        },
-      }),
-    );
+    await workspace.initGit({
+      defaultBranch: "main",
+      trunkBranch: "dev",
+      protectedBranches: ["main"],
+    });
   });
 
   afterEach(async () => {
@@ -81,10 +71,7 @@ describe("CLI Task Start & Merge - Execution & Stream Separation (RULE-25, RULE-
     expect(stderr).toContain("merge target: dev");
 
     // Verify git branch is currently task/200-cli-feat
-    const curBranch = await Bun.$`git branch --show-current`
-      .cwd(workspace.cwd)
-      .text();
-    expect(curBranch.trim()).toBe(expectedBranch);
+    expect(await workspace.gitCurrentBranch()).toBe(expectedBranch);
   });
 
   it("[RULE-27] should emit machine JSON to stdout when --json is passed to task start", async () => {
@@ -119,7 +106,7 @@ describe("CLI Task Start & Merge - Execution & Stream Separation (RULE-25, RULE-
     });
 
     // Switch to main (protected)
-    await Bun.$`git checkout main`.cwd(workspace.cwd).quiet();
+    await workspace.gitCheckout("main");
 
     const { exitCode, stdout, stderr } = await captureCli([
       "task",
@@ -152,14 +139,8 @@ describe("CLI Task Start & Merge - Execution & Stream Separation (RULE-25, RULE-
     await captureCli(["task", "start", subTaskTag], workspace.cwd);
 
     // Code mutation and artifact deletion on subtask branch
-    await workspace.writeFile("code.txt", "hello world\n");
-    await Bun.$`git add code.txt`.cwd(workspace.cwd).quiet();
-    await workspace.gitCommit("feat: code");
-    await workspace.remove(subTask);
-    await Bun.$`git add -u`.cwd(workspace.cwd).quiet();
-    await workspace.gitCommit(
-      `chore(task): delete completed ${subTaskTag} artifact`,
-    );
+    await workspace.commitFile("code.txt", "hello world\n", "feat: code");
+    await workspace.completeTaskArtifact(subTask);
 
     // Execute CLI task merge
     const { exitCode, stdout, stderr } = await captureCli([
@@ -177,10 +158,7 @@ describe("CLI Task Start & Merge - Execution & Stream Separation (RULE-25, RULE-
     );
 
     // Subtask branch deleted
-    const bList = await Bun.$`git branch --list ${expectedSubBranch}`
-      .cwd(workspace.cwd)
-      .text();
-    expect(bList.trim()).toBe("");
+    expect(await workspace.gitBranchExists(expectedSubBranch)).toBe(false);
   });
 
   it("[RULE-28] should reject merging subtask directly into trunk dev via CLI", async () => {
@@ -202,11 +180,7 @@ describe("CLI Task Start & Merge - Execution & Stream Separation (RULE-25, RULE-
     await workspace.gitCommit(`feat(${subTaskTag}): sub`);
     await captureCli(["task", "start", subTaskTag], workspace.cwd);
 
-    await workspace.remove(subTask);
-    await Bun.$`git add -u`.cwd(workspace.cwd).quiet();
-    await workspace.gitCommit(
-      `chore(task): delete completed ${subTaskTag} artifact`,
-    );
+    await workspace.completeTaskArtifact(subTask);
 
     const { exitCode, stdout, stderr } = await captureCli([
       "task",
@@ -263,9 +237,11 @@ describe("CLI Task Start & Merge - Execution & Stream Separation (RULE-25, RULE-
     );
 
     // Make an implementation commit on the task branch so working tree is clean
-    await workspace.writeFile("feature.ts", "export const feat = true;\n");
-    await Bun.$`git add feature.ts`.cwd(workspace.cwd).quiet();
-    await workspace.gitCommit("feat: implement feature");
+    await workspace.commitFile(
+      "feature.ts",
+      "export const feat = true;\n",
+      "feat: implement feature",
+    );
 
     // 5. Complete task omitting task ID
     const completeRes = await captureCli(["task", "complete"], workspace.cwd);
@@ -282,14 +258,8 @@ describe("CLI Task Start & Merge - Execution & Stream Separation (RULE-25, RULE-
     );
 
     // Verify checked-out branch is now dev and source branch was deleted
-    const currentBranch = await Bun.$`git rev-parse --abbrev-ref HEAD`
-      .cwd(workspace.cwd)
-      .text();
-    expect(currentBranch.trim()).toBe("dev");
-    const bList = await Bun.$`git branch --list ${expectedBranch}`
-      .cwd(workspace.cwd)
-      .text();
-    expect(bList.trim()).toBe("");
+    expect(await workspace.gitCurrentBranch()).toBe("dev");
+    expect(await workspace.gitBranchExists(expectedBranch)).toBe(false);
   });
 
   // @verifies RULE-27, RULE-28
@@ -321,7 +291,7 @@ describe("CLI Task Start & Merge - Execution & Stream Separation (RULE-25, RULE-
 
   // @verifies RULE-27, RULE-28, RULE-34, RULE-35
   it("[RULE-27][RULE-28][RULE-34][RULE-35] should branch from feature branch, reject cross-task start, and merge back into recorded origin", async () => {
-    await Bun.$`git checkout -b feat/cli-loop`.cwd(workspace.cwd).quiet();
+    await workspace.gitCheckout("feat/cli-loop", { create: true });
     const taskA = await workspace.createTask({
       id: 206,
       slug: "cli-origin",
@@ -357,9 +327,11 @@ describe("CLI Task Start & Merge - Execution & Stream Separation (RULE-25, RULE-
 
     // Check criterion, implement, complete, and merge back into feat/cli-loop
     await captureCli(["task", "check", "-i", "1"], workspace.cwd);
-    await workspace.writeFile("cli-origin.txt", "done\n");
-    await Bun.$`git add cli-origin.txt`.cwd(workspace.cwd).quiet();
-    await workspace.gitCommit("feat: cli origin work");
+    await workspace.commitFile(
+      "cli-origin.txt",
+      "done\n",
+      "feat: cli origin work",
+    );
 
     const completeA = await captureCli(["task", "complete"], workspace.cwd);
     expect(completeA.exitCode).toBe(0);
@@ -372,7 +344,7 @@ describe("CLI Task Start & Merge - Execution & Stream Separation (RULE-25, RULE-
 
   // @verifies RULE-27, RULE-28, RULE-34, RULE-35
   it("[RULE-27][RULE-28][RULE-34][RULE-35] should fail loudly on task merge when recorded origin branch was deleted and allow --target recovery", async () => {
-    await Bun.$`git checkout -b feat/gone`.cwd(workspace.cwd).quiet();
+    await workspace.gitCheckout("feat/gone", { create: true });
     const task = await workspace.createTask({
       id: 208,
       slug: "missing-target-cli",
@@ -385,7 +357,7 @@ describe("CLI Task Start & Merge - Execution & Stream Separation (RULE-25, RULE-
     await captureCli(["task", "complete"], workspace.cwd);
 
     // Delete feat/gone locally
-    await Bun.$`git branch -D feat/gone`.cwd(workspace.cwd).quiet();
+    await workspace.gitDeleteBranch("feat/gone", true);
 
     const failMerge = await captureCli(["task", "merge"], workspace.cwd);
     expect(failMerge.exitCode).toBe(1);

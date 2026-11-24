@@ -5,23 +5,27 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { formatArtifactTag } from "../../domain/index.ts";
-import type { FixtureWorkspace } from "../../platform/testing/index.ts";
+import {
+  createFixtureWorkspace,
+  type FixtureWorkspace,
+} from "../../platform/testing/index.ts";
 import { defaultVcsAdapter } from "../../platform/vcs/git-cli-adapter.ts";
 import { MockVcsAdapter } from "../../platform/vcs/mock-adapter.ts";
 import { createWorkspaceContextSync } from "../context/index.ts";
 import { assertNoCollisions, detectArtifactCollisions } from "./collision-guard.ts";
 import { mergeTaskBranch } from "./branching.ts";
 import { ArtifactCollisionError } from "./errors.ts";
-import {
-  completeTaskInGit,
-  createBranchingWorkspace,
-} from "./test-helpers.ts";
 
 describe("Pre-Merge Artifact Collision Guard (RULE-33)", () => {
   let workspace: FixtureWorkspace;
 
   beforeEach(async () => {
-    workspace = await createBranchingWorkspace("modie-collision-test-");
+    workspace = await createFixtureWorkspace("modie-collision-test-");
+    await workspace.initGit({
+      defaultBranch: "main",
+      trunkBranch: "dev",
+      protectedBranches: ["main"],
+    });
   });
 
   afterEach(async () => {
@@ -38,9 +42,10 @@ describe("Pre-Merge Artifact Collision Guard (RULE-33)", () => {
     });
     await workspace.gitCommit(`feat: add ${rule99Tag} on dev`);
 
-    await Bun.$`git checkout -b feature/concurrent HEAD~1`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitCheckout("feature/concurrent", {
+      create: true,
+      startPoint: "HEAD~1",
+    });
     await workspace.createRule({
       id: 99,
       slug: "rule-b",
@@ -68,9 +73,10 @@ describe("Pre-Merge Artifact Collision Guard (RULE-33)", () => {
     });
     await workspace.gitCommit(`feat: add ${adr50Tag} on dev`);
 
-    await Bun.$`git checkout -b task/107-test HEAD~1`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitCheckout("task/107-test", {
+      create: true,
+      startPoint: "HEAD~1",
+    });
 
     const task = await workspace.createTask({
       id: 107,
@@ -85,7 +91,7 @@ describe("Pre-Merge Artifact Collision Guard (RULE-33)", () => {
     await workspace.gitCommit(
       `feat(${task.tag}): task and conflicting ${adr50Tag}`,
     );
-    await completeTaskInGit(workspace, task);
+    await workspace.completeTaskArtifact(task);
 
     await expect(
       mergeTaskBranch(task.tag, { target: "dev", cwd: workspace.cwd }),
@@ -110,7 +116,7 @@ describe("Pre-Merge Artifact Collision Guard (RULE-33)", () => {
     });
     await workspace.gitCommit(`feat: add ${rule24Tag} on dev`);
 
-    await Bun.$`git checkout -b task/108-archive`.cwd(workspace.cwd).quiet();
+    await workspace.gitCheckout("task/108-archive", { create: true });
 
     const task = await workspace.createTask({
       id: 108,
@@ -118,11 +124,12 @@ describe("Pre-Merge Artifact Collision Guard (RULE-33)", () => {
       criteria: [{ text: "Item", completed: true }],
     });
     const archivedFilename = `explore.${rule24Tag}.ARCHIVED.md`;
-    await Bun.$`git mv ${rule24.filepath} ${workspace.resolve(".modie", "rules", archivedFilename)}`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitMove(
+      rule24,
+      workspace.resolve(".modie", "rules", archivedFilename),
+    );
     await workspace.gitCommit(`refactor: archive ${rule24Tag}`);
-    await completeTaskInGit(workspace, task);
+    await workspace.completeTaskArtifact(task);
 
     const collisions = await detectArtifactCollisions(
       "task/108-archive",
@@ -154,22 +161,19 @@ describe("Pre-Merge Artifact Collision Guard (RULE-33)", () => {
       "rules",
       `rule-dev.${rule30Tag}.md`,
     );
-    await Bun.$`git mv ${rule30.filepath} ${devPath}`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitMove(rule30, devPath);
     await workspace.gitCommit(`refactor: move ${rule30Tag} on dev`);
 
-    await Bun.$`git checkout -b feature/divergent HEAD~1`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitCheckout("feature/divergent", {
+      create: true,
+      startPoint: "HEAD~1",
+    });
     const featPath = workspace.resolve(
       ".modie",
       "rules",
       `rule-feature.${rule30Tag}.md`,
     );
-    await Bun.$`git mv ${rule30.filepath} ${featPath}`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitMove(rule30, featPath);
     await workspace.gitCommit(`refactor: move ${rule30Tag} on feature`);
 
     const collisions = await detectArtifactCollisions(
@@ -188,9 +192,10 @@ describe("Pre-Merge Artifact Collision Guard (RULE-33)", () => {
     await workspace.createRule({ id: 88, slug: "a", body: "On dev" });
     await workspace.gitCommit(`feat: ${ruleTag} on dev`);
 
-    await Bun.$`git checkout -b task/conflict HEAD~1`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitCheckout("task/conflict", {
+      create: true,
+      startPoint: "HEAD~1",
+    });
     await workspace.createRule({ id: 88, slug: "b", body: "On branch" });
     await workspace.gitCommit(`feat: conflicting ${ruleTag}`);
 

@@ -524,13 +524,11 @@ describe("Zombie Task Resurrection Prevention (RULE-21)", () => {
       criteria: [{ text: "Criterion 1", completed: true }],
     });
 
-    await Bun.$`git add .`.cwd(workspace.cwd).quiet();
     await workspace.gitCommit(
       `feat: verify all acceptance criteria for ${task.tag}`,
     );
-    await workspace.remove(task);
-    await Bun.$`git add -u`.cwd(workspace.cwd).quiet();
-    await workspace.gitCommit(
+    await workspace.completeTaskArtifact(
+      task,
       `chore(task): delete completed ${task.tag} artifact per RULE-21`,
     );
   });

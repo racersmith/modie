@@ -5,25 +5,26 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { formatTaskBranch, parseSubtaskId } from "../../domain/index.ts";
-import type { FixtureWorkspace } from "../../platform/testing/index.ts";
+import {
+  createFixtureWorkspace,
+  type FixtureWorkspace,
+} from "../../platform/testing/index.ts";
 import {
   computeTaskBranchTopology,
   mergeTaskBranch,
   startTaskBranch,
 } from "./branching.ts";
-import {
-  branchExistsInGit,
-  commitFile,
-  completeTaskInGit,
-  createBranchingWorkspace,
-  getCurrentBranch,
-} from "./test-helpers.ts";
 
 describe("Task Branching Service (RULE-28)", () => {
   let workspace: FixtureWorkspace;
 
   beforeEach(async () => {
-    workspace = await createBranchingWorkspace("modie-branching-test-");
+    workspace = await createFixtureWorkspace("modie-branching-test-");
+    await workspace.initGit({
+      defaultBranch: "main",
+      trunkBranch: "dev",
+      protectedBranches: ["main"],
+    });
   });
 
   afterEach(async () => {
@@ -80,7 +81,7 @@ describe("Task Branching Service (RULE-28)", () => {
       criteria: ["Item"],
     });
 
-    await Bun.$`git checkout main`.cwd(workspace.cwd).quiet();
+    await workspace.gitCheckout("main");
 
     await expect(
       startTaskBranch(task.tag, { cwd: workspace.cwd }),
@@ -99,7 +100,7 @@ describe("Task Branching Service (RULE-28)", () => {
     expect(res.branchName).toBe(expectedBranch);
     expect(res.baseBranch).toBe("dev");
     expect(res.created).toBe(true);
-    expect(await getCurrentBranch(workspace)).toBe(expectedBranch);
+    expect(await workspace.gitCurrentBranch()).toBe(expectedBranch);
   });
 
   it("should prevent starting a subtask if the parent task branch does not exist", async () => {
@@ -143,7 +144,9 @@ describe("Task Branching Service (RULE-28)", () => {
     expect(res.branchName).toBe(`task/103-1-${subtask.slug}`);
     expect(res.baseBranch).toBe(`task/103-${parent.slug}`);
     expect(res.isSubtask).toBe(true);
-    expect(await getCurrentBranch(workspace)).toBe(`task/103-1-${subtask.slug}`);
+    expect(await workspace.gitCurrentBranch()).toBe(
+      `task/103-1-${subtask.slug}`,
+    );
   });
 
   it("should reject merging a subtask directly into trunk dev per RULE-28", async () => {
@@ -163,7 +166,7 @@ describe("Task Branching Service (RULE-28)", () => {
     });
     await workspace.gitCommit(`feat(${subtask.tag}): sub`);
     await startTaskBranch(subtask.tag, { cwd: workspace.cwd });
-    await completeTaskInGit(workspace, subtask);
+    await workspace.completeTaskArtifact(subtask);
 
     await expect(
       mergeTaskBranch(subtask.tag, { target: "dev", cwd: workspace.cwd }),
@@ -180,7 +183,7 @@ describe("Task Branching Service (RULE-28)", () => {
     });
     await workspace.gitCommit(`feat(${task.tag}): root`);
     await startTaskBranch(task.tag, { cwd: workspace.cwd });
-    await completeTaskInGit(workspace, task);
+    await workspace.completeTaskArtifact(task);
 
     await expect(
       mergeTaskBranch(task.tag, { target: "main", cwd: workspace.cwd }),
@@ -207,19 +210,18 @@ describe("Task Branching Service (RULE-28)", () => {
     await workspace.gitCommit(`feat(${subtask.tag}): sub`);
     await startTaskBranch(subtask.tag, { cwd: workspace.cwd });
 
-    await commitFile(
-      workspace,
+    await workspace.commitFile(
       "subtask.txt",
       "subtask code\n",
       "feat: subtask implementation",
     );
-    await completeTaskInGit(workspace, subtask);
+    await workspace.completeTaskArtifact(subtask);
 
     const mergeRes = await mergeTaskBranch(subtask.tag, { cwd: workspace.cwd });
     expect(mergeRes.sourceBranch).toBe(`task/106-1-${subtask.slug}`);
     expect(mergeRes.targetBranch).toBe(`task/106-${parent.slug}`);
     expect(mergeRes.deletedSourceBranch).toBe(true);
-    expect(await getCurrentBranch(workspace)).toBe(`task/106-${parent.slug}`);
-    expect(await branchExistsInGit(workspace, "task/106-1-sub")).toBe(false);
+    expect(await workspace.gitCurrentBranch()).toBe(`task/106-${parent.slug}`);
+    expect(await workspace.gitBranchExists("task/106-1-sub")).toBe(false);
   });
 });

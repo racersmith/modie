@@ -5,23 +5,24 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { taskBranchBaseConfigKey } from "../../domain/index.ts";
-import type { FixtureWorkspace } from "../../platform/testing/index.ts";
+import {
+  createFixtureWorkspace,
+  type FixtureWorkspace,
+} from "../../platform/testing/index.ts";
 import { defaultVcsAdapter } from "../../platform/vcs/git-cli-adapter.ts";
 import { mergeTaskBranch, startTaskBranch } from "./branching.ts";
 import { ForeignBranchAncestryError } from "./errors.ts";
-import {
-  commitFile,
-  completeTaskInGit,
-  createBranchingWorkspace,
-  getCurrentBranch,
-  getHeadHash,
-} from "./test-helpers.ts";
 
 describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-34, RULE-35)", () => {
   let workspace: FixtureWorkspace;
 
   beforeEach(async () => {
-    workspace = await createBranchingWorkspace("modie-origin-test-");
+    workspace = await createFixtureWorkspace("modie-origin-test-");
+    await workspace.initGit({
+      defaultBranch: "main",
+      trunkBranch: "dev",
+      protectedBranches: ["main"],
+    });
   });
 
   afterEach(async () => {
@@ -30,9 +31,9 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
 
   // @verifies RULE-28, RULE-34, RULE-35
   it("[RULE-28][RULE-34][RULE-35] should complete a multi-task loop on a zero-commit feature branch and clean up branch config", async () => {
-    await Bun.$`git checkout -b feat/abc`.cwd(workspace.cwd).quiet();
-    const featHeadBefore = await getHeadHash(workspace);
-    const devHeadBefore = await getHeadHash(workspace, "dev");
+    await workspace.gitCheckout("feat/abc", { create: true });
+    const featHeadBefore = await workspace.gitHeadHash();
+    const devHeadBefore = await workspace.gitHeadHash("dev");
     expect(featHeadBefore).toBe(devHeadBefore);
 
     const task1 = await workspace.createTask({
@@ -53,21 +54,21 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
     );
     expect(recorded1).toBe("feat/abc");
 
-    await commitFile(workspace, "step1.txt", "step 1\n", "feat: step 1");
-    await completeTaskInGit(workspace, task1);
+    await workspace.commitFile("step1.txt", "step 1\n", "feat: step 1");
+    await workspace.completeTaskArtifact(task1);
 
     const merge1 = await mergeTaskBranch(task1.tag, { cwd: workspace.cwd });
     expect(merge1.targetBranch).toBe("feat/abc");
     expect(merge1.deletedSourceBranch).toBe(true);
 
-    expect(await getCurrentBranch(workspace)).toBe("feat/abc");
+    expect(await workspace.gitCurrentBranch()).toBe("feat/abc");
     expect(
       await defaultVcsAdapter.getConfig(
         taskBranchBaseConfigKey(start1.branchName),
         workspace.cwd,
       ),
     ).toBeNull();
-    expect(await getHeadHash(workspace, "dev")).toBe(devHeadBefore);
+    expect(await workspace.gitHeadHash("dev")).toBe(devHeadBefore);
 
     const task2 = await workspace.createTask({
       id: 402,
@@ -81,24 +82,23 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
     expect(start2.targetBranch).toBe("feat/abc");
     expect(await workspace.readFile("step1.txt")).toBe("step 1\n");
 
-    await completeTaskInGit(workspace, task2);
+    await workspace.completeTaskArtifact(task2);
 
     const merge2 = await mergeTaskBranch(task2.tag, { cwd: workspace.cwd });
     expect(merge2.targetBranch).toBe("feat/abc");
-    expect(await getHeadHash(workspace, "dev")).toBe(devHeadBefore);
+    expect(await workspace.gitHeadHash("dev")).toBe(devHeadBefore);
   });
 
   // @verifies RULE-28, RULE-34, RULE-35
   it("[RULE-28][RULE-34][RULE-35] should fall back to trunk on detached HEAD and allow base override on protected branch", async () => {
-    await Bun.$`git checkout -b feat/override-base`.cwd(workspace.cwd).quiet();
-    await commitFile(
-      workspace,
+    await workspace.gitCheckout("feat/override-base", { create: true });
+    await workspace.commitFile(
       "override.txt",
       "from feature\n",
       "feat: feature commit",
     );
 
-    await Bun.$`git checkout --detach dev`.cwd(workspace.cwd).quiet();
+    await workspace.gitCheckout("dev", { detach: true });
     const detachedTask = await workspace.createTask({
       id: 403,
       slug: "detached-root",
@@ -118,7 +118,7 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
       ),
     ).toBe("dev");
 
-    await Bun.$`git checkout main`.cwd(workspace.cwd).quiet();
+    await workspace.gitCheckout("main");
     const protTask = await workspace.createTask({
       id: 404,
       slug: "protected-override",
@@ -180,7 +180,7 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
 
   // @verifies RULE-28, RULE-34, RULE-35
   it("[RULE-28][RULE-34][RULE-35] should fail loudly if recorded modieBase no longer exists and fall back to trunk only when unrecorded", async () => {
-    await Bun.$`git checkout -b feat/ephemeral`.cwd(workspace.cwd).quiet();
+    await workspace.gitCheckout("feat/ephemeral", { create: true });
     const task = await workspace.createTask({
       id: 407,
       slug: "deleted-origin",
@@ -191,8 +191,8 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
     const started = await startTaskBranch(task.tag, { cwd: workspace.cwd });
     expect(started.baseBranch).toBe("feat/ephemeral");
 
-    await completeTaskInGit(workspace, task);
-    await Bun.$`git branch -D feat/ephemeral`.cwd(workspace.cwd).quiet();
+    await workspace.completeTaskArtifact(task);
+    await workspace.gitDeleteBranch("feat/ephemeral", true);
 
     await expect(
       mergeTaskBranch(task.tag, { cwd: workspace.cwd }),
@@ -211,11 +211,9 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
       slug: "legacy-no-config",
       criteria: [{ text: "Done", completed: true }],
     });
-    await Bun.$`git checkout -b task/408-legacy-no-config`
-      .cwd(workspace.cwd)
-      .quiet();
+    await workspace.gitCheckout("task/408-legacy-no-config", { create: true });
     await workspace.gitCommit(`feat(${legacyTask.tag}): add legacy`);
-    await completeTaskInGit(workspace, legacyTask);
+    await workspace.completeTaskArtifact(legacyTask);
 
     const legacyMerge = await mergeTaskBranch(legacyTask.tag, {
       cwd: workspace.cwd,
@@ -225,8 +223,8 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
 
   // @verifies RULE-28, RULE-34, RULE-35
   it("[RULE-28][RULE-34][RULE-35] should enforce foreign task ancestry guard when merging into feature branch targets", async () => {
-    await Bun.$`git checkout -b feat/guarded`.cwd(workspace.cwd).quiet();
-    await commitFile(workspace, "base.txt", "feature base\n", "feat: base");
+    await workspace.gitCheckout("feat/guarded", { create: true });
+    await workspace.commitFile("base.txt", "feature base\n", "feat: base");
 
     const taskA = await workspace.createTask({
       id: 409,
@@ -235,8 +233,7 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
     });
     await workspace.gitCommit(`docs: add ${taskA.tag}`);
     await startTaskBranch(taskA.tag, { cwd: workspace.cwd });
-    await commitFile(
-      workspace,
+    await workspace.commitFile(
       "foreign.txt",
       "foreign commit\n",
       "feat: foreign unmerged work",
@@ -247,14 +244,14 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
       slug: "leaked-b",
       criteria: [{ text: "Done", completed: true }],
     });
-    await Bun.$`git checkout -b task/410-leaked-b`.cwd(workspace.cwd).quiet();
+    await workspace.gitCheckout("task/410-leaked-b", { create: true });
     await defaultVcsAdapter.setConfig(
       taskBranchBaseConfigKey("task/410-leaked-b"),
       "feat/guarded",
       workspace.cwd,
     );
     await workspace.gitCommit(`feat(${taskB.tag}): task B`);
-    await completeTaskInGit(workspace, taskB);
+    await workspace.completeTaskArtifact(taskB);
 
     let thrown: unknown;
     try {
@@ -267,7 +264,7 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
     expect(ancErr.targetBranch).toBe("feat/guarded");
     expect(ancErr.foreignTaskBranch).toBe("task/409-foreign-a");
 
-    await Bun.$`git checkout feat/guarded`.cwd(workspace.cwd).quiet();
+    await workspace.gitCheckout("feat/guarded");
     const taskC = await workspace.createTask({
       id: 411,
       slug: "clean-c",
@@ -275,7 +272,7 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
     });
     await workspace.gitCommit(`docs: add ${taskC.tag}`);
     await startTaskBranch(taskC.tag, { cwd: workspace.cwd });
-    await completeTaskInGit(workspace, taskC);
+    await workspace.completeTaskArtifact(taskC);
 
     const cleanMerge = await mergeTaskBranch(taskC.tag, {
       cwd: workspace.cwd,
@@ -285,7 +282,7 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
 
   // @verifies RULE-28, RULE-34, RULE-35
   it("[RULE-28][RULE-34][RULE-35] should keep subtask branching and merging bound to parent branch when parent originates from a feature branch", async () => {
-    await Bun.$`git checkout -b feat/parent-origin`.cwd(workspace.cwd).quiet();
+    await workspace.gitCheckout("feat/parent-origin", { create: true });
 
     const parent = await workspace.createTask({
       id: 412,
@@ -319,13 +316,12 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
       ),
     ).toBeNull();
 
-    await commitFile(
-      workspace,
+    await workspace.commitFile(
       "sub-feature.txt",
       "sub work\n",
       "feat: sub work",
     );
-    await completeTaskInGit(workspace, sub);
+    await workspace.completeTaskArtifact(sub);
 
     await expect(
       mergeTaskBranch(sub.tag, { target: "dev", cwd: workspace.cwd }),
@@ -340,7 +336,7 @@ describe("Current-Branch Origin Tracking & Merge-Back Automation (RULE-28, RULE-
     const subMerge = await mergeTaskBranch(sub.tag, { cwd: workspace.cwd });
     expect(subMerge.targetBranch).toBe(parentStart.branchName);
 
-    await completeTaskInGit(workspace, parent);
+    await workspace.completeTaskArtifact(parent);
     const parentMerge = await mergeTaskBranch(parent.tag, {
       cwd: workspace.cwd,
     });
