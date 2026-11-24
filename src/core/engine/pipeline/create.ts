@@ -8,6 +8,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import {
+  InvalidParameterError,
   defaultDefinitionRegistry,
   formatArtifactFilename,
   generateSlug,
@@ -99,7 +100,10 @@ export async function createArtifact<
         ? "ADR"
         : definition.subtype.charAt(0).toUpperCase() +
           definition.subtype.slice(1).toLowerCase();
-    throw new Error(`${subtypeDisplay} title must be a non-empty string.`);
+    throw new InvalidParameterError(
+      `${subtypeDisplay} title must be a non-empty string.`,
+      { parameter: "title" },
+    );
   }
 
   // 1. Generate canonical slug per RULE-1
@@ -184,8 +188,9 @@ export async function createArtifact<
     for (const sup of supersedesList) {
       const tagInfo = parseCanonicalTag(sup);
       if (!tagInfo || tagInfo.subtype.toUpperCase() !== subtypeDisplay) {
-        throw new Error(
+        throw new InvalidParameterError(
           `Invalid supersedes target: "${sup}". ${article} ${subtypeDisplay} can only supersede other ${subtypeDisplay} artifacts.`,
+          { parameter: "supersedes" },
         );
       }
       await resolveArtifactByTag(sup, {

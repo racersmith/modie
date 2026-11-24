@@ -6,6 +6,8 @@
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import {
+  ArtifactNotFoundError,
+  InvalidParameterError,
   parseArtifactFilename,
   parseCanonicalTag,
   parseTaskBranch,
@@ -298,7 +300,9 @@ export async function resolveArtifactByTag(
   const trimmed = tagOrIdentifier.trim();
 
   if (!trimmed) {
-    throw new Error("Artifact identifier must not be empty.");
+    throw new InvalidParameterError("Artifact identifier must not be empty.", {
+      parameter: "tag",
+    });
   }
 
   const ctx: ArtifactLookupContext = { cwd, options };
@@ -318,8 +322,12 @@ export async function resolveArtifactByTag(
   const tagInfo = parseCanonicalTag(trimmed, workspaceCtx.registry);
   const targetSubtype = tagInfo?.subtype ?? options.subtype;
   const subtypeLabel = targetSubtype ? ` ${targetSubtype}` : "";
-  throw new Error(
+  throw new ArtifactNotFoundError(
     `Artifact "${trimmed}" was not found across active or archived${subtypeLabel} artifacts on disk.`,
+    {
+      identifier: trimmed,
+      subtype: targetSubtype,
+    },
   );
 }
 

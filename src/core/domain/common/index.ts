@@ -3,6 +3,7 @@
  */
 
 export * from "./types.ts";
+export * from "./errors.ts";
 export * from "./slug.ts";
 export * from "./filename.ts";
 export * from "./directories.ts";

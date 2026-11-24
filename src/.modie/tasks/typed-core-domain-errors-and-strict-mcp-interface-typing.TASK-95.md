@@ -33,8 +33,8 @@ Starting points:
 
 # Acceptance Criteria
 
-- [ ] Core domain and engine validation failures expose typed error classes or canonical error codes covering criteria completion, spatial ancestry, blast radius, artifact lookup, and parameter validation
-- [ ] MCP error translation classifies typed core errors structurally without depending on fragile error message wording while preserving model-recoverable error envelopes
-- [ ] MCP server tool registration wrappers and artifact authoring handlers enforce compile-time type compatibility between schemas and handlers without loose any casts
-- [ ] Duplicated logic across CLI link/unlink commands, MCP stdio startup entrypoints, and directory context rendering is consolidated into shared helpers, with all repository verification checks passing
-- [ ] User Review
+- [x] Core domain and engine validation failures expose typed error classes or canonical error codes covering criteria completion, spatial ancestry, blast radius, artifact lookup, and parameter validation
+- [x] MCP error translation classifies typed core errors structurally without depending on fragile error message wording while preserving model-recoverable error envelopes
+- [x] MCP server tool registration wrappers and artifact authoring handlers enforce compile-time type compatibility between schemas and handlers without loose any casts
+- [x] Duplicated logic across CLI link/unlink commands, MCP stdio startup entrypoints, and directory context rendering is consolidated into shared helpers, with all repository verification checks passing
+- [x] User Review

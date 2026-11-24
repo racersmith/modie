@@ -41,9 +41,10 @@ export async function handleStartTask(
       cwd,
       workspace: ctx,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
     throw McpToolError.invalidParameter({
-      message: `Failed to start task "${taskId}": ${err?.message}`,
+      message: `Failed to start task "${taskId}": ${message}`,
       parameter: args.base ? "base" : "task_id",
       tool: "start_task",
     });
@@ -55,9 +56,11 @@ export async function handleStartTask(
       cwd,
       workspace: ctx,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : `Task "${taskId}" was not found.`;
     throw McpToolError.artifactNotFound({
-      message: err?.message ?? `Task "${taskId}" was not found.`,
+      message,
       identifier: taskId,
     });
   }
@@ -85,9 +88,10 @@ export async function handleCheckCriteria(
         cwd,
         workspace: ctx,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
       throw McpToolError.invalidParameter({
-        message: `Failed to check criteria item ${itemIndex} on task "${taskId}": ${err?.message}`,
+        message: `Failed to check criteria item ${itemIndex} on task "${taskId}": ${message}`,
         parameter: "items",
         tool: "check_criteria",
       });

@@ -10,3 +10,4 @@ export * from "./errors.ts";
 export * from "./instructions.ts";
 export * from "./resources.ts";
 export * from "./server.ts";
+export * from "./stdio.ts";

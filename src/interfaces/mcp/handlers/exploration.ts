@@ -50,9 +50,10 @@ export async function handleDirectoryContext(
       cwd,
       workspace: ctx,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Invalid path";
     throw McpToolError.invalidParameter({
-      message: `Failed to inspect directory context for "${targetPath}": ${err?.message ?? "Invalid path"}`,
+      message: `Failed to inspect directory context for "${targetPath}": ${message}`,
       parameter: "path",
       tool: "directory_context",
     });
@@ -78,9 +79,11 @@ export async function handleReadArtifact(
       cwd,
       workspace: ctx,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : `Artifact "${tag}" was not found.`;
     throw McpToolError.artifactNotFound({
-      message: err?.message ?? `Artifact "${tag}" was not found.`,
+      message,
       identifier: tag,
     });
   }
@@ -115,9 +118,11 @@ export async function handleTaskContext(
       cwd,
       workspace: ctx,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : `Task "${taskId}" was not found.`;
     throw McpToolError.artifactNotFound({
-      message: err?.message ?? `Task "${taskId}" was not found.`,
+      message,
       identifier: taskId,
     });
   }

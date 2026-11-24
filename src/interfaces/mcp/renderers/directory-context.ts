@@ -5,6 +5,37 @@
 
 import type { CompiledContextResult } from "../../../core/index.ts";
 
+function appendMarkdownListSection<T>(
+  lines: string[],
+  heading: string,
+  emptyNotice: string,
+  items: readonly T[],
+  formatItem: (item: T) => string,
+): void {
+  lines.push("", `## ${heading} (${items.length})`);
+  if (items.length === 0) {
+    lines.push("", emptyNotice);
+    return;
+  }
+  lines.push("");
+  for (const item of items) {
+    lines.push(formatItem(item));
+  }
+}
+
+function appendChildMotivesSection(
+  lines: string[],
+  childMotives: CompiledContextResult["childMotives"],
+): void {
+  appendMarkdownListSection(
+    lines,
+    "Child Directory Motives",
+    "_No child directory motives._",
+    childMotives,
+    (cm) => `- **\`${cm.name}/\`** (\`${cm.scope}\`): ${cm.content}`,
+  );
+}
+
 /**
  * Renders on-demand architectural directory context in either 'summary' or 'detailed' mode.
  * Enforces token economy per RULE-26.
@@ -31,25 +62,15 @@ export function renderDirectoryContext(
       );
     }
 
-    lines.push("", `## Governing Rules (${result.rules.length})`);
-    if (result.rules.length === 0) {
-      lines.push("", "_No governing rules in scope._");
-    } else {
-      lines.push("");
-      for (const r of result.rules) {
-        lines.push(`- **${r.tag}** (\`${r.scope}\`): ${r.title}`);
-      }
-    }
+    appendMarkdownListSection(
+      lines,
+      "Governing Rules",
+      "_No governing rules in scope._",
+      result.rules,
+      (r) => `- **${r.tag}** (\`${r.scope}\`): ${r.title}`,
+    );
 
-    lines.push("", `## Child Directory Motives (${result.childMotives.length})`);
-    if (result.childMotives.length === 0) {
-      lines.push("", "_No child directory motives._");
-    } else {
-      lines.push("");
-      for (const cm of result.childMotives) {
-        lines.push(`- **\`${cm.name}/\`** (\`${cm.scope}\`): ${cm.content}`);
-      }
-    }
+    appendChildMotivesSection(lines, result.childMotives);
   } else {
     lines.push("", `## Upward Motives (${result.motives.length})`);
     if (result.motives.length === 0) {
@@ -65,35 +86,23 @@ export function renderDirectoryContext(
       }
     }
 
-    lines.push("", `## Governing Rules (${result.rules.length})`);
-    if (result.rules.length === 0) {
-      lines.push("", "_No governing rules in scope._");
-    } else {
-      lines.push("");
-      for (const r of result.rules) {
-        lines.push(`- **${r.tag}** (\`${r.scope}\` — ${r.title}): ${r.body}`);
-      }
-    }
+    appendMarkdownListSection(
+      lines,
+      "Governing Rules",
+      "_No governing rules in scope._",
+      result.rules,
+      (r) => `- **${r.tag}** (\`${r.scope}\` — ${r.title}): ${r.body}`,
+    );
 
-    lines.push("", `## Architectural Decisions (${result.adrs.length})`);
-    if (result.adrs.length === 0) {
-      lines.push("", "_No active ADRs in ancestral chain._");
-    } else {
-      lines.push("");
-      for (const a of result.adrs) {
-        lines.push(`- **${a.tag}** (\`${a.scope}\` — ${a.title}): ${a.summary}`);
-      }
-    }
+    appendMarkdownListSection(
+      lines,
+      "Architectural Decisions",
+      "_No active ADRs in ancestral chain._",
+      result.adrs,
+      (a) => `- **${a.tag}** (\`${a.scope}\` — ${a.title}): ${a.summary}`,
+    );
 
-    lines.push("", `## Child Directory Motives (${result.childMotives.length})`);
-    if (result.childMotives.length === 0) {
-      lines.push("", "_No child directory motives._");
-    } else {
-      lines.push("");
-      for (const cm of result.childMotives) {
-        lines.push(`- **\`${cm.name}/\`** (\`${cm.scope}\`): ${cm.content}`);
-      }
-    }
+    appendChildMotivesSection(lines, result.childMotives);
   }
 
   return lines.join("\n") + "\n";

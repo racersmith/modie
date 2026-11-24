@@ -6,6 +6,7 @@
 import { readFile } from "node:fs/promises";
 import { relative } from "node:path";
 import {
+  ArtifactNotFoundError,
   compareTaskIds,
   parseTaskIdFromBranch,
   parseTaskMarkdown,
@@ -240,8 +241,9 @@ export async function getTaskStatus(
     const item = queue.find((t) => t.filepath === filepath);
 
     if (!item) {
-      throw new Error(
+      throw new ArtifactNotFoundError(
         `Failed to locate task "${taskIdentifier}" in active task queue on disk.`,
+        { identifier: taskIdentifier, subtype: "TASK" },
       );
     }
 
@@ -309,8 +311,9 @@ export async function getTaskStatus(
       );
 
     if (!matched) {
-      throw new Error(
+      throw new ArtifactNotFoundError(
         `Task "${trimmed}" was not found among active tasks on disk or in Git history and branches.`,
+        { identifier: trimmed, subtype: "TASK" },
       );
     }
 

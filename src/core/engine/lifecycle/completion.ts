@@ -6,6 +6,8 @@
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import {
+  ArtifactNotFoundError,
+  InvalidParameterError,
   normalizeTaskId,
   parseAcceptanceCriteria,
   parseArtifactFilename,
@@ -14,6 +16,7 @@ import {
   type TaskArtifact,
   type DiscoveredArtifact,
 } from "../../domain/index.ts";
+import { TaskIncompleteError } from "./errors.ts";
 import {
   scanActiveArtifacts,
 } from "../traversal/active-scanner.ts";
@@ -176,8 +179,9 @@ export async function resolveTaskFile(
     const inferredId = parseTaskIdFromBranch(branch);
     if (!inferredId) {
       const branchDisplay = branch ? ` "${branch}"` : "";
-      throw new Error(
+      throw new InvalidParameterError(
         `No task identifier provided and current git branch${branchDisplay} is not a task branch (expected "task/<id>-<slug>").`,
+        { parameter: "task_id" },
       );
     }
     trimmed = inferredId;
@@ -241,13 +245,18 @@ export async function resolveTaskFile(
     const candidates = partialMatches
       .map((t) => `${t.id} (${t.slug})`)
       .join(", ");
-    throw new Error(
+    throw new InvalidParameterError(
       `Ambiguous task identifier "${trimmed}". Matches multiple active tasks: ${candidates}. Please specify the full task ID or path.`,
+      {
+        parameter: "task_id",
+        validAlternatives: partialMatches.map((t) => `TASK-${t.id}`),
+      },
     );
   }
 
-  throw new Error(
+  throw new ArtifactNotFoundError(
     `Task "${trimmed}" was not found among active tasks on disk. Ensure the task exists and has not been deleted or completed per RULE-21.`,
+    { identifier: trimmed, subtype: "TASK" },
   );
 }
 
@@ -338,8 +347,9 @@ export async function checkTaskItem(
     !Number.isInteger(itemIndex) ||
     itemIndex < 1
   ) {
-    throw new Error(
+    throw new InvalidParameterError(
       `Item index must be a positive integer (1-based index). Received: ${itemIndex}.`,
+      { parameter: "items" },
     );
   }
 
@@ -358,8 +368,9 @@ export async function checkTaskItem(
     const filename = basename(filepath);
     const parsed = parseArtifactFilename(filename);
     const taskIdDisplay = parsed?.id ? `TASK-${parsed.id}` : filename;
-    throw new Error(
+    throw new InvalidParameterError(
       `Invalid item index ${itemIndex}. Task ${taskIdDisplay} has ${totalFound} acceptance criteria item(s).`,
+      { parameter: "items" },
     );
   }
 
@@ -414,15 +425,30 @@ export async function completeTask(
   const shouldCommit = Boolean(options.commit);
 
   if (criteria.length === 0 && !force) {
-    throw new Error(
+    throw new TaskIncompleteError(
       `Cannot complete task ${parsed.id || "unnamed"}: Task declares no acceptance criteria checklist items. Per RULE-22, tasks must declare deliverables in an # Acceptance Criteria section.`,
+      {
+        taskId: parsed.id || "",
+        reason: "no_criteria",
+        incompleteCriteriaCount: 0,
+      },
     );
   }
 
   if (incomplete.length > 0 && !force) {
     const list = incomplete.map((item) => `  - [ ] ${item}`).join("\n");
-    throw new Error(
+    const uncheckedItems = criteria
+      .map((c, idx) => ({ item: idx + 1, text: c.text, completed: c.completed }))
+      .filter((c) => !c.completed)
+      .map(({ item, text }) => ({ item, text }));
+    throw new TaskIncompleteError(
       `Cannot complete task ${parsed.id}: ${incomplete.length} acceptance criteria remain unchecked.\n${list}\nPer RULE-21 and RULE-22, all acceptance criteria must be satisfied before completing a task (or pass --force).`,
+      {
+        taskId: parsed.id,
+        reason: "incomplete_criteria",
+        incompleteCriteriaCount: incomplete.length,
+        uncheckedItems,
+      },
     );
   }
 

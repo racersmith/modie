@@ -15,6 +15,7 @@ import {
 import { inspectGitDeletedArtifacts } from "../traversal/artifact-history.ts";
 import { scanActiveArtifacts } from "../traversal/active-scanner.ts";
 import {
+  InvalidParameterError,
   escapeRegex,
   isMultiLevelSubtaskId,
   normalizeTaskId,
@@ -184,12 +185,17 @@ export async function assertTaskCompleted(
     const incomplete = parsed.acceptanceCriteria.filter((c) => !c.completed);
 
     if (incomplete.length > 0) {
+      const uncheckedItems = parsed.acceptanceCriteria
+        .map((c, idx) => ({ item: idx + 1, text: c.text, completed: c.completed }))
+        .filter((c) => !c.completed)
+        .map(({ item, text }) => ({ item, text }));
       throw new TaskIncompleteError(
         `Cannot merge task branch "${sourceBranch}": Task "TASK-${taskId}" has ${incomplete.length} incomplete acceptance criteria. Verify all criteria before merging per RULE-22 and RULE-28.`,
         {
           taskId,
           reason: "incomplete_criteria",
           incompleteCriteriaCount: incomplete.length,
+          uncheckedItems,
         },
       );
     }
@@ -260,8 +266,9 @@ export function assertValidStartBaseBranch(
   }
 
   if (topology.protectedBranches.includes(base)) {
-    throw new Error(
+    throw new InvalidParameterError(
       `Cannot start task "TASK-${topology.taskId}" from protected base branch "${base}". Protected branches cannot be used as task branch bases per RULE-28.`,
+      { parameter: "base" },
     );
   }
 
@@ -271,8 +278,9 @@ export function assertValidStartBaseBranch(
     (parseSubtaskId(baseTask.taskId) !== null ||
       isMultiLevelSubtaskId(baseTask.taskId))
   ) {
-    throw new Error(
+    throw new InvalidParameterError(
       `Cannot start task "TASK-${topology.taskId}" from subtask branch "${base}" per RULE-28. Subtasks cannot spawn nested task branches.`,
+      { parameter: "base" },
     );
   }
 
@@ -281,8 +289,9 @@ export function assertValidStartBaseBranch(
     topology.parentBranchName &&
     base !== topology.parentBranchName
   ) {
-    throw new Error(
+    throw new InvalidParameterError(
       `Cannot start subtask "TASK-${topology.taskId}" from base branch "${base}" per RULE-28. Subtasks must branch from their parent task branch "${topology.parentBranchName}".`,
+      { parameter: "base", validAlternatives: [topology.parentBranchName] },
     );
   }
 }

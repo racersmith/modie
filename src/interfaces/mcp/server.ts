@@ -9,6 +9,8 @@ import {
   McpServer,
   type McpServerOptions,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { z } from "zod";
 import {
   MODIE_VERSION,
   type IVcsAdapter,
@@ -89,6 +91,12 @@ interface ToolAnnotations {
   destructiveHint: boolean;
 }
 
+type WorkspaceToolInputSchema = z.ZodObject<
+  z.ZodRawShape & { workspace?: z.ZodType<string | undefined> }
+>;
+
+type StructuredToolOutputSchema = z.ZodObject<z.ZodRawShape>;
+
 /**
  * Creates and initializes a Modie MCP server with the 13 singular agent tools
  * and ambient governance resources.
@@ -124,52 +132,82 @@ export function createModieMcpServer(
   });
   const workspace = dynamicManager.workspace;
 
-  const registerMarkdownTool = (
+  const executeWithWorkspace = async <
+    TInput extends WorkspaceToolInputSchema,
+    TResult,
+  >(
+    name: string,
+    inputSchema: TInput,
+    rawArgs: z.output<WorkspaceToolInputSchema>,
+    run: (args: z.output<TInput>, ctx: WorkspaceContext) => Promise<TResult>,
+    formatSuccess: (result: TResult) => CallToolResult,
+  ): Promise<CallToolResult> => {
+    try {
+      const args = inputSchema.parse(rawArgs);
+      const workspaceArg =
+        typeof args.workspace === "string" ? args.workspace : undefined;
+      const callWorkspace =
+        await dynamicManager.resolveCallWorkspace(workspaceArg);
+      return formatSuccess(await run(args, callWorkspace));
+    } catch (error: unknown) {
+      return formatMcpToolError(error, name, rawArgs, stderr);
+    }
+  };
+
+  const registerMarkdownTool = <TInput extends WorkspaceToolInputSchema>(
     name: string,
     config: {
       description: string;
-      inputSchema: Record<string, any>;
+      inputSchema: TInput;
       annotations: ToolAnnotations;
     },
-    handler: (args: any, ctx: WorkspaceContext) => Promise<string>,
+    handler: (args: z.output<TInput>, ctx: WorkspaceContext) => Promise<string>,
   ) => {
-    server.registerTool(
+    server.registerTool<z.ZodType, WorkspaceToolInputSchema>(
       name,
-      config,
-      (async (args: any): Promise<any> => {
-        try {
-          const callWorkspace = await dynamicManager.resolveCallWorkspace(
-            args.workspace,
-          );
-          const text = await handler(args, callWorkspace);
-          return { content: [{ type: "text" as const, text }] };
-        } catch (error: any) {
-          return formatMcpToolError(error, name, args, stderr);
-        }
-      }) as any,
+      {
+        description: config.description,
+        inputSchema: config.inputSchema,
+        annotations: config.annotations,
+      },
+      (rawArgs) =>
+        executeWithWorkspace(name, config.inputSchema, rawArgs, handler, (text) => ({
+          content: [{ type: "text" as const, text }],
+        })),
     );
   };
 
-  const registerStructuredTool = (
+  const registerStructuredTool = <
+    TInput extends WorkspaceToolInputSchema,
+    TOutput extends StructuredToolOutputSchema,
+  >(
     name: string,
     config: {
       description: string;
-      inputSchema: Record<string, any>;
-      outputSchema: Record<string, any>;
+      inputSchema: TInput;
+      outputSchema: TOutput;
       annotations: ToolAnnotations;
     },
-    handler: (args: any, ctx: WorkspaceContext) => Promise<Record<string, any>>,
+    handler: (
+      args: z.output<TInput>,
+      ctx: WorkspaceContext,
+    ) => Promise<z.output<TOutput>>,
   ) => {
-    server.registerTool(
+    server.registerTool<StructuredToolOutputSchema, WorkspaceToolInputSchema>(
       name,
-      config,
-      (async (args: any): Promise<any> => {
-        try {
-          const callWorkspace = await dynamicManager.resolveCallWorkspace(
-            args.workspace,
-          );
-          const result = await handler(args, callWorkspace);
-          return {
+      {
+        description: config.description,
+        inputSchema: config.inputSchema,
+        outputSchema: config.outputSchema,
+        annotations: config.annotations,
+      },
+      (rawArgs) =>
+        executeWithWorkspace(
+          name,
+          config.inputSchema,
+          rawArgs,
+          handler,
+          (result) => ({
             content: [
               {
                 type: "text" as const,
@@ -177,11 +215,8 @@ export function createModieMcpServer(
               },
             ],
             structuredContent: result,
-          };
-        } catch (error: any) {
-          return formatMcpToolError(error, name, args, stderr);
-        }
-      }) as any,
+          }),
+        ),
     );
   };
 
@@ -191,7 +226,7 @@ export function createModieMcpServer(
     {
       description:
         "Inspect architectural context for a directory scope: upward motives, governing rules, and child directory motives. Accepts path and mode ('summary' | 'detailed').",
-      inputSchema: directoryContextSchema.shape,
+      inputSchema: directoryContextSchema,
       annotations: {
         readOnlyHint: true,
         idempotentHint: true,
@@ -206,7 +241,7 @@ export function createModieMcpServer(
     {
       description:
         "Inspect any governance artifact (RULE, ADR, TASK) by tag. Returns unescaped Markdown with an appendix.",
-      inputSchema: readArtifactSchema.shape,
+      inputSchema: readArtifactSchema,
       annotations: {
         readOnlyHint: true,
         idempotentHint: true,
@@ -221,7 +256,7 @@ export function createModieMcpServer(
     {
       description:
         "High-signal Mission Brief in Markdown: active branch, scope, blast radius constraint, acceptance criteria, and governing rule invariants.",
-      inputSchema: taskContextSchema.shape,
+      inputSchema: taskContextSchema,
       annotations: {
         readOnlyHint: true,
         idempotentHint: true,
@@ -237,7 +272,7 @@ export function createModieMcpServer(
     {
       description:
         "Check out or create hierarchical task branch (from active non-protected non-task branch or trunk for root tasks, or from parent task branch for sub-tasks), verify dependencies, and return active Mission Brief in Markdown.",
-      inputSchema: startTaskSchema.shape,
+      inputSchema: startTaskSchema,
       annotations: {
         readOnlyHint: false,
         idempotentHint: true,
@@ -252,8 +287,8 @@ export function createModieMcpServer(
     {
       description:
         "Atomically mark 1-based acceptance criteria complete or incomplete. Returns updated progress.",
-      inputSchema: checkCriteriaSchema.shape,
-      outputSchema: checkCriteriaOutputSchema.shape,
+      inputSchema: checkCriteriaSchema,
+      outputSchema: checkCriteriaOutputSchema,
       annotations: {
         readOnlyHint: false,
         idempotentHint: true,
@@ -268,8 +303,8 @@ export function createModieMcpServer(
     {
       description:
         "Execute atomic two-phase commit completion ceremony, verify criteria, merge into target branch (parent task branch for sub-tasks, recorded origin branch or trunk for root tasks), and delete task branch.",
-      inputSchema: completeTaskSchema.shape,
-      outputSchema: completeTaskOutputSchema.shape,
+      inputSchema: completeTaskSchema,
+      outputSchema: completeTaskOutputSchema,
       annotations: {
         readOnlyHint: false,
         idempotentHint: false,
@@ -285,8 +320,8 @@ export function createModieMcpServer(
     {
       description:
         "Author a RULE. LITMUS TEST: Enduring, falsifiable invariant verifiable in code/tests. Never for temporary tasks or subjective styles.",
-      inputSchema: createRuleSchema.shape,
-      outputSchema: createArtifactOutputSchema.shape,
+      inputSchema: createRuleSchema,
+      outputSchema: createArtifactOutputSchema,
       annotations: {
         readOnlyHint: false,
         idempotentHint: false,
@@ -301,8 +336,8 @@ export function createModieMcpServer(
     {
       description:
         "Author an ADR. LITMUS TEST: Decision must actively constrain future code. Never author an ADR for deletions, refactors, or sunsets (use archive_artifact or an ephemeral task).",
-      inputSchema: createAdrSchema.shape,
-      outputSchema: createArtifactOutputSchema.shape,
+      inputSchema: createAdrSchema,
+      outputSchema: createArtifactOutputSchema,
       annotations: {
         readOnlyHint: false,
         idempotentHint: false,
@@ -317,8 +352,8 @@ export function createModieMcpServer(
     {
       description:
         "Author a TASK (mints root TASK-<id> on trunk, or sub-task TASK-<parent>-<seq> when on parent branch task/<parent>-<slug> via start_task). LITMUS TEST: Converged execution contract with binary criteria ending with User Review. If still inchoate or exploring, use spark_add.",
-      inputSchema: createTaskSchema.shape,
-      outputSchema: createArtifactOutputSchema.shape,
+      inputSchema: createTaskSchema,
+      outputSchema: createArtifactOutputSchema,
       annotations: {
         readOnlyHint: false,
         idempotentHint: false,
@@ -333,8 +368,8 @@ export function createModieMcpServer(
     {
       description:
         "Author a MOTIVE. LITMUS TEST: Enduring architectural reason and domain boundary for this directory node. Never for setup steps or file inventories.",
-      inputSchema: createMotiveSchema.shape,
-      outputSchema: createMotiveOutputSchema.shape,
+      inputSchema: createMotiveSchema,
+      outputSchema: createMotiveOutputSchema,
       annotations: {
         readOnlyHint: false,
         idempotentHint: false,
@@ -350,8 +385,8 @@ export function createModieMcpServer(
     {
       description:
         "Establish directional frontmatter relationships (links, depends_on) between artifacts.",
-      inputSchema: linkArtifactsSchema.shape,
-      outputSchema: linkArtifactsOutputSchema.shape,
+      inputSchema: linkArtifactsSchema,
+      outputSchema: linkArtifactsOutputSchema,
       annotations: {
         readOnlyHint: false,
         idempotentHint: true,
@@ -366,8 +401,8 @@ export function createModieMcpServer(
     {
       description:
         "Archive an obsolete RULE or ADR artifact, marking it archived and auditing inbound references.",
-      inputSchema: archiveArtifactSchema.shape,
-      outputSchema: archiveArtifactOutputSchema.shape,
+      inputSchema: archiveArtifactSchema,
+      outputSchema: archiveArtifactOutputSchema,
       annotations: {
         readOnlyHint: false,
         idempotentHint: false,
@@ -382,8 +417,8 @@ export function createModieMcpServer(
     {
       description:
         "Capture a SPARK. LITMUS TEST: Raw, inchoate idea or out-of-scope finding requiring no formal design, branch, or criteria.",
-      inputSchema: sparkAddMcpSchema.shape,
-      outputSchema: sparkAddOutputSchema.shape,
+      inputSchema: sparkAddMcpSchema,
+      outputSchema: sparkAddOutputSchema,
       annotations: {
         readOnlyHint: false,
         idempotentHint: false,

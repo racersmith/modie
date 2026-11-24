@@ -4,6 +4,17 @@
  * and concrete recovery objects guiding model self-correction (RULE-25, RULE-26).
  */
 
+import {
+  AncestryViolationError,
+  ArtifactNotFoundError,
+  BlastRadiusBreachError,
+  DomainErrorCode,
+  InvalidParameterError,
+  TaskIncompleteError,
+  isModieDomainError,
+  type AncestryViolationKind,
+} from "../../core/index.ts";
+
 export const McpErrorCode = {
   CRITERIA_INCOMPLETE: "CRITERIA_INCOMPLETE",
   ANCESTRY_VIOLATION: "ANCESTRY_VIOLATION",
@@ -60,6 +71,7 @@ export interface McpErrorPayload {
   message: string;
   diagnostic: string;
   recovery: McpRecoverySuggestion;
+  [key: string]: unknown;
 }
 
 /**
@@ -123,22 +135,30 @@ export class McpToolError extends Error {
 
   static ancestryViolation(options: {
     message: string;
+    kind?: AncestryViolationKind;
     ruleId?: string;
     sourceTag?: string;
     targetTag?: string;
     sourceScope?: string;
     targetScope?: string;
   }): McpToolError {
-    const isAdrRule = /adr rule scope violation/i.test(options.message);
-    const isTaskGovernance = /task governance scope violation/i.test(
-      options.message,
-    );
+    const isAdrRule =
+      options.kind === "adr_rule_scope" ||
+      options.kind === "relocation_adr_scope" ||
+      (!options.kind && /adr rule scope violation/i.test(options.message));
+    const isTaskGovernance =
+      options.kind === "task_governance_scope" ||
+      (!options.kind && /task governance scope violation/i.test(options.message));
+    const isAdrScope = options.kind === "adr_scope";
     let diagnostic =
       "Rule justification ancestry violation: rules may only be justified by ADRs residing in the rule's directory or an ancestor directory up to the workspace root. Sideways and descendant links are prohibited.";
 
     if (isAdrRule) {
       diagnostic =
         "ADR rule scope violation: target rules must reside in the ADR's directory or a descendant subtree.";
+    } else if (isAdrScope) {
+      diagnostic =
+        "ADR scope violation: target ADRs must reside in the source ADR's directory or an ancestor directory.";
     } else if (isTaskGovernance) {
       diagnostic =
         "Task governance scope violation: tasks may only cite rules and ADRs residing in the task's directory or an ancestor directory.";
@@ -224,8 +244,129 @@ export class McpToolError extends Error {
   }
 }
 
+function extractRawErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (typeof error === "object" && error !== null && "message" in error) {
+    return String((error as { message: unknown }).message);
+  }
+  return String(error ?? "Unknown execution error");
+}
+
+function classifyTypedDomainError(
+  error: unknown,
+  rawMessage: string,
+  toolName: string,
+  args: Record<string, unknown>,
+): McpErrorPayload | null {
+  if (error instanceof TaskIncompleteError) {
+    if (
+      error.reason === "artifact_not_completed" ||
+      error.reason === "no_completion_record"
+    ) {
+      return {
+        isError: true,
+        code: McpErrorCode.EXECUTION_FAILED,
+        message: rawMessage,
+        diagnostic:
+          "Task completion ceremony has not been finalized prior to branch merge.",
+        recovery: {
+          action:
+            "Complete the task via complete_task before merging the task branch.",
+          tool: "complete_task",
+          parameters: error.taskId ? { task_id: error.taskId } : {},
+          suggestion:
+            "Verify all acceptance criteria and run complete_task to delete the task artifact and merge.",
+        },
+      };
+    }
+
+    return McpToolError.criteriaIncomplete({
+      taskId:
+        error.taskId ||
+        (typeof args.task_id === "string" ? args.task_id : undefined),
+      message: rawMessage,
+      uncheckedItems:
+        error.uncheckedItems && error.uncheckedItems.length > 0
+          ? error.uncheckedItems
+          : undefined,
+    }).toPayload();
+  }
+
+  if (error instanceof AncestryViolationError) {
+    return McpToolError.ancestryViolation({
+      message: rawMessage,
+      kind: error.kind,
+      sourceTag: error.sourceTag,
+      targetTag: error.targetTag,
+      sourceScope: error.sourceScope,
+      targetScope: error.targetScope,
+    }).toPayload();
+  }
+
+  if (error instanceof BlastRadiusBreachError) {
+    return McpToolError.blastRadiusBreach({
+      message: rawMessage,
+      targetPath: error.targetPath,
+      scopeDir: error.scopeDir,
+    }).toPayload();
+  }
+
+  if (error instanceof ArtifactNotFoundError) {
+    return McpToolError.artifactNotFound({
+      message: rawMessage,
+      identifier: error.identifier,
+    }).toPayload();
+  }
+
+  if (error instanceof InvalidParameterError) {
+    return McpToolError.invalidParameter({
+      message: rawMessage,
+      parameter: error.parameter,
+      validAlternatives: error.validAlternatives,
+      tool: toolName,
+      suggestedParameters: args,
+    }).toPayload();
+  }
+
+  if (isModieDomainError(error)) {
+    switch (error.code) {
+      case DomainErrorCode.CRITERIA_INCOMPLETE:
+        return McpToolError.criteriaIncomplete({
+          taskId: typeof args.task_id === "string" ? args.task_id : undefined,
+          message: rawMessage,
+        }).toPayload();
+      case DomainErrorCode.ANCESTRY_VIOLATION:
+        return McpToolError.ancestryViolation({
+          message: rawMessage,
+        }).toPayload();
+      case DomainErrorCode.BLAST_RADIUS_BREACH:
+        return McpToolError.blastRadiusBreach({
+          message: rawMessage,
+        }).toPayload();
+      case DomainErrorCode.ARTIFACT_NOT_FOUND:
+        return McpToolError.artifactNotFound({
+          message: rawMessage,
+        }).toPayload();
+      case DomainErrorCode.INVALID_PARAMETER:
+        return McpToolError.invalidParameter({
+          message: rawMessage,
+          tool: toolName,
+          suggestedParameters: args,
+        }).toPayload();
+      default:
+        return null;
+    }
+  }
+
+  return null;
+}
+
 /**
  * Converts any caught error into a standardized model-recoverable McpErrorPayload.
+ * Matches typed core domain errors structurally first (`instanceof` and canonical
+ * `DomainErrorCode`), retaining message-pattern fallback only for unclassified/external errors.
  */
 export function toMcpErrorPayload(
   error: unknown,
@@ -235,14 +376,17 @@ export function toMcpErrorPayload(
     return error.toPayload();
   }
 
-  const rawMessage =
-    error && typeof error === "object" && "message" in error
-      ? String((error as any).message)
-      : String(error ?? "Unknown execution error");
-
+  const rawMessage = extractRawErrorMessage(error);
   const toolName = context.toolName ?? "task_context";
   const args = context.args ?? {};
 
+  // Structural classification for typed core domain errors
+  const typedPayload = classifyTypedDomainError(error, rawMessage, toolName, args);
+  if (typedPayload) {
+    return typedPayload;
+  }
+
+  // Fallback heuristics for unclassified or external errors:
   // 1. Check for acceptance criteria incomplete (RULE-21, RULE-22)
   if (
     /incomplete acceptance criteria|acceptance criteria remain unchecked|no acceptance criteria checklist items/i.test(
@@ -255,7 +399,7 @@ export function toMcpErrorPayload(
     const taskId =
       taskIdMatch?.[1] ??
       taskIdMatch?.[2] ??
-      (args.task_id as string | undefined);
+      (typeof args.task_id === "string" ? args.task_id : undefined);
 
     // Extract unchecked indices if formatted as list (e.g. "- [ ] [1] Item" or "- [ ] Item")
     const uncheckedItems: Array<{ item: number; text?: string }> = [];

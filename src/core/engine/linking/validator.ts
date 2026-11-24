@@ -9,6 +9,8 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute, relative } from "node:path";
 import {
+  AncestryViolationError,
+  InvalidParameterError,
   isValidAdrLinkTag,
   isValidGovernanceLinkTag,
   isValidTaskDependencyTag,
@@ -167,8 +169,9 @@ function assertNoSelfReference(
   targetTag: string,
 ): void {
   if (sourceTag && sourceTag.toUpperCase() === targetTag.trim().toUpperCase()) {
-    throw new Error(
+    throw new InvalidParameterError(
       `Self-referential link violation: artifact "${sourceTag}" cannot link to or depend on itself (ADR-5, RULE-18, RULE-36).`,
+      { parameter: "targets" },
     );
   }
 }
@@ -192,24 +195,27 @@ function assertEarlyGovernanceLinkSyntax(
   targetTag: string,
 ): void {
   if (normSourceSubtype === "RULE" && !isValidAdrLinkTag(trimmedTargetTag)) {
-    throw new Error(
+    throw new InvalidParameterError(
       `Invalid rule link target: "${targetTag}". A RULE artifact's frontmatter links must exclusively reference ADR artifacts (RULE-13).`,
+      { parameter: "links" },
     );
   }
   if (
     normSourceSubtype === "ADR" &&
     !isValidGovernanceLinkTag(trimmedTargetTag)
   ) {
-    throw new Error(
+    throw new InvalidParameterError(
       `Invalid ADR link target: "${targetTag}". An ADR artifact's frontmatter links must exclusively reference ADR or RULE artifacts (RULE-14).`,
+      { parameter: "links" },
     );
   }
   if (
     normSourceSubtype === "TASK" &&
     !isValidGovernanceLinkTag(trimmedTargetTag)
   ) {
-    throw new Error(
+    throw new InvalidParameterError(
       `Invalid task link target: "${targetTag}". A TASK artifact's frontmatter links must exclusively reference ADR and RULE artifacts (RULE-15).`,
+      { parameter: "links" },
     );
   }
 }
@@ -223,13 +229,15 @@ function assertEarlyTargetSyntax(
 ): void {
   if (relationship === "depends_on") {
     if (normSourceSubtype !== "TASK") {
-      throw new Error(
+      throw new InvalidParameterError(
         `Invalid dependency subtype: "depends_on" is strictly restricted to TASK -> TASK relationships, got "${sourceDisplayTag}" (${normSourceSubtype}) -> "${targetTag}" (ADR-5, RULE-18).`,
+        { parameter: "depends_on" },
       );
     }
     if (!isValidTaskDependencyTag(trimmedTargetTag)) {
-      throw new Error(
+      throw new InvalidParameterError(
         `Invalid task dependency: "${targetTag}". A TASK artifact's frontmatter depends_on must exclusively reference other TASK artifacts (RULE-18).`,
+        { parameter: "depends_on" },
       );
     }
     return;
@@ -256,25 +264,29 @@ function assertSubtypeAllowed(
   }
 
   if (relationship === "depends_on") {
-    throw new Error(
+    throw new InvalidParameterError(
       `Invalid dependency subtype: "depends_on" is strictly restricted to TASK -> TASK relationships, got "${sourceDisplayTag}" (${normSourceSubtype}) -> "${target.tag}" (${target.subtype}) (ADR-5, RULE-18).`,
+      { parameter: "depends_on" },
     );
   }
 
   if (normSourceSubtype === "RULE") {
-    throw new Error(
+    throw new InvalidParameterError(
       `Invalid rule link target: RULE "${sourceDisplayTag}" frontmatter links may only reference ADR artifacts, got "${target.tag}" (${target.subtype}) (ADR-5, RULE-13).`,
+      { parameter: "links" },
     );
   }
 
   if (normSourceSubtype === "ADR") {
-    throw new Error(
+    throw new InvalidParameterError(
       `Invalid ADR link target: ADR "${sourceDisplayTag}" frontmatter links may only reference ADR or RULE artifacts, got "${target.tag}" (${target.subtype}) (ADR-5, RULE-14).`,
+      { parameter: "links" },
     );
   }
 
-  throw new Error(
+  throw new InvalidParameterError(
     `Invalid task governance link target: TASK "${sourceDisplayTag}" frontmatter "links" may only reference ADR or RULE governance artifacts, got "${target.tag}" (${target.subtype}). Use "depends_on" for TASK-to-TASK dependencies (ADR-5, RULE-15, RULE-18).`,
+    { parameter: "links" },
   );
 }
 
@@ -290,18 +302,27 @@ function assertAncestorScope(
   if (isAncestorOrSelfDir(targetScopeDir, sourceScopeDir)) {
     return;
   }
+  const details = {
+    sourceTag: sourceDisplayTag,
+    targetTag: target.tag,
+    sourceScope: sourceScopeDisplay,
+    targetScope: targetScopeDisplay,
+  };
   if (normSourceSubtype === "RULE") {
-    throw new Error(
+    throw new AncestryViolationError(
       `Rule justification ancestry violation: RULE "${sourceDisplayTag}" (scope "${sourceScopeDisplay}") cannot link to ADR "${target.tag}" (scope "${targetScopeDisplay}") because the target ADR does not reside in the rule's directory or an ancestor directory (RULE-16, RULE-19).`,
+      { ...details, kind: "rule_justification" },
     );
   }
   if (normSourceSubtype === "ADR") {
-    throw new Error(
+    throw new AncestryViolationError(
       `ADR scope violation: ADR "${sourceDisplayTag}" (scope "${sourceScopeDisplay}") cannot link to ADR "${target.tag}" (scope "${targetScopeDisplay}") because the target ADR does not reside in the source ADR's directory or an ancestor directory (ADR-5, RULE-19).`,
+      { ...details, kind: "adr_scope" },
     );
   }
-  throw new Error(
+  throw new AncestryViolationError(
     `Task governance scope violation: TASK "${sourceDisplayTag}" (scope "${sourceScopeDisplay}") cannot link to ${target.subtype} "${target.tag}" (scope "${targetScopeDisplay}") because the target governance artifact does not reside in the task's directory or an ancestor directory (RULE-7, RULE-19).`,
+    { ...details, kind: "task_governance_scope" },
   );
 }
 
@@ -316,8 +337,15 @@ function assertDescendantScope(
   if (isAncestorOrSelfDir(sourceScopeDir, targetScopeDir)) {
     return;
   }
-  throw new Error(
+  throw new AncestryViolationError(
     `ADR rule scope violation: ADR "${sourceDisplayTag}" (scope "${sourceScopeDisplay}") cannot link to RULE "${target.tag}" (scope "${targetScopeDisplay}") because the target RULE does not reside in the ADR's directory or a descendant subtree (RULE-17, RULE-19).`,
+    {
+      kind: "adr_rule_scope",
+      sourceTag: sourceDisplayTag,
+      targetTag: target.tag,
+      sourceScope: sourceScopeDisplay,
+      targetScope: targetScopeDisplay,
+    },
   );
 }
 
@@ -374,8 +402,9 @@ async function assertAcyclicConstraint(
   if (sourceTag && sourceTag.toUpperCase().startsWith("TASK-")) {
     const cycle = await detectTaskDependencyCycle(sourceTag, targetTag, cwd);
     if (cycle) {
-      throw new Error(
+      throw new InvalidParameterError(
         `Circular task dependency detected: adding dependency "${sourceTag} -> ${targetTag}" creates a cycle (${cycle.join(" -> ")}) (RULE-18).`,
+        { parameter: "depends_on" },
       );
     }
   }

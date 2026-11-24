@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
+  AncestryViolationError,
   getSubtypeContainerName,
   resolveArtifactDirectories,
   resolveGoverningScope,
@@ -89,12 +90,20 @@ async function validateRelocationInvariants(
           // newScopeDir must be a descendant of or equal to adrGov.scopeDir
           const rel = relative(adrGov.scopeDir, newScopeDir);
           if (rel.startsWith("..") || isAbsolute(rel)) {
-            throw new Error(
-              `Relocation invariant violation (RULE-16): rule ${artifactTag} targets ${link} at "${adrGov.relativeScope}", which is not an ancestor of proposed new scope "${toPosixRelative(cwd, newScopeDir)}".`,
+            const proposedScope = toPosixRelative(cwd, newScopeDir);
+            throw new AncestryViolationError(
+              `Relocation invariant violation (RULE-16): rule ${artifactTag} targets ${link} at "${adrGov.relativeScope}", which is not an ancestor of proposed new scope "${proposedScope}".`,
+              {
+                kind: "relocation_rule_ancestry",
+                sourceTag: artifactTag,
+                targetTag: link,
+                sourceScope: proposedScope,
+                targetScope: adrGov.relativeScope,
+              },
             );
           }
-        } catch (err: any) {
-          if (err.message?.includes("RULE-16")) throw err;
+        } catch (err: unknown) {
+          if (err instanceof AncestryViolationError) throw err;
         }
       }
     }
@@ -112,12 +121,20 @@ async function validateRelocationInvariants(
           // ruleGov.scopeDir must be a descendant of or equal to newScopeDir
           const rel = relative(newScopeDir, ruleGov.scopeDir);
           if (rel.startsWith("..") || isAbsolute(rel)) {
-            throw new Error(
-              `Relocation invariant violation (RULE-17): ADR ${artifactTag} targets ${link} at "${ruleGov.relativeScope}", which would escape proposed new scope "${toPosixRelative(cwd, newScopeDir)}".`,
+            const proposedScope = toPosixRelative(cwd, newScopeDir);
+            throw new AncestryViolationError(
+              `Relocation invariant violation (RULE-17): ADR ${artifactTag} targets ${link} at "${ruleGov.relativeScope}", which would escape proposed new scope "${proposedScope}".`,
+              {
+                kind: "relocation_adr_scope",
+                sourceTag: artifactTag,
+                targetTag: link,
+                sourceScope: proposedScope,
+                targetScope: ruleGov.relativeScope,
+              },
             );
           }
-        } catch (err: any) {
-          if (err.message?.includes("RULE-17")) throw err;
+        } catch (err: unknown) {
+          if (err instanceof AncestryViolationError) throw err;
         }
       }
     }

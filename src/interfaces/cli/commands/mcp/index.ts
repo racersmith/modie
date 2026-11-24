@@ -4,8 +4,7 @@
  */
 
 import { z } from "zod";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createModieMcpServer } from "../../../mcp/server.ts";
+import { startMcpStdioServer } from "../../../mcp/stdio.ts";
 import {
   defineCommand,
   type CliCommandDefinition,
@@ -34,24 +33,10 @@ export const mcpCommand: CliCommandDefinition<
   schema: mcpSchema,
   flags: {},
   execute: async (_input, context) => {
-    const envCwd = process.env.MODIE_CWD?.trim();
-    const server = createModieMcpServer({
-      cwd: envCwd ? envCwd : context.cwd,
+    return startMcpStdioServer({
+      fallbackCwd: context.cwd,
       stderr: context.stderr,
+      keepAlive: true,
     });
-    const transport = new StdioServerTransport();
-
-    const cleanup = () => {
-      process.exit(0);
-    };
-
-    transport.onclose = cleanup;
-    process.stdin.on("close", cleanup);
-    process.stdin.on("end", cleanup);
-    process.on("SIGINT", cleanup);
-    process.on("SIGTERM", cleanup);
-
-    await server.connect(transport);
-    return new Promise<void>(() => {});
   },
 });
