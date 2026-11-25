@@ -17,6 +17,7 @@ export interface MockVcsOptions {
   treeFiles?: Record<string, string[]> | Map<string, string[]>;
   deletedFilesList?: string[];
   activeTrackedFiles?: string[];
+  workingTreeFiles?: string[];
   logGrepResults?: Record<string, string[]> | Map<string, string[]>;
   config?: Record<string, string>;
   workingTreeChanged?: boolean;
@@ -57,6 +58,7 @@ export class MockVcsAdapter implements IVcsAdapter {
   public treeFiles: Map<string, string[]>;
   public deletedFilesList: string[];
   public activeTrackedFiles: string[];
+  public workingTreeFiles: string[] | null;
   public logGrepResults: Map<string, string[]>;
   public config: Map<string, string>;
   public workingTreeChanged: boolean;
@@ -99,6 +101,10 @@ export class MockVcsAdapter implements IVcsAdapter {
     this.treeFiles = initArrayMap(options.treeFiles);
     this.deletedFilesList = [...(options.deletedFilesList ?? [])];
     this.activeTrackedFiles = [...(options.activeTrackedFiles ?? [])];
+    this.workingTreeFiles =
+      options.workingTreeFiles !== undefined
+        ? [...options.workingTreeFiles]
+        : null;
     this.logGrepResults = initArrayMap(options.logGrepResults);
     this.config = initStringMap(options.config);
     this.workingTreeChanged = Boolean(options.workingTreeChanged);
@@ -278,6 +284,13 @@ export class MockVcsAdapter implements IVcsAdapter {
     _cwd?: string,
   ): Promise<string[]> {
     return [...this.activeTrackedFiles];
+  }
+
+  async listWorkingTreeFiles(_cwd?: string): Promise<string[] | null> {
+    if (!this.insideWorkTree || this.workingTreeFiles === null) {
+      return null;
+    }
+    return [...this.workingTreeFiles];
   }
 
   async listLogGrep(pattern: string, _cwd?: string): Promise<string[]> {

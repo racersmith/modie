@@ -139,6 +139,56 @@ describe("GitCliAdapter - Real Subprocess Fixture Tests", () => {
     expect(treeArts[0]?.subtype).toBe("RULE");
     expect(treeArts[0]?.tag).toBe(rule10Tag);
   });
+
+  // @verifies RULE-34
+  it("[RULE-34] should enumerate non-ignored working tree files and exclude gitignored or deleted entries", async () => {
+    expect(await adapter.listWorkingTreeFiles(workspace.cwd)).toBeNull();
+
+    await adapter.runCommand(["init", "-q", "-b", "main"], workspace.cwd);
+    await adapter.runCommand(["config", "user.name", "Tester"], workspace.cwd);
+    await adapter.runCommand(
+      ["config", "user.email", "test@modie.dev"],
+      workspace.cwd,
+    );
+
+    await workspace.writeFile(".gitignore", ".svelte-kit/\nignored-dir/\n");
+    await workspace.writeFile("packages/app/.gitignore", "generated/\n");
+    await workspace.writeFile("src/tracked.ts", "export const a = 1;");
+    await workspace.writeFile("src/untracked.ts", "export const b = 2;");
+    await workspace.writeFile(".svelte-kit/output/copied.ts", "ignored");
+    await workspace.writeFile("ignored-dir/skip.ts", "ignored");
+    await workspace.writeFile("packages/app/src/ok.ts", "ok");
+    await workspace.writeFile("packages/app/generated/skip.ts", "ignored");
+
+    // Before first commit (unborn HEAD)
+    const preCommitFiles = await adapter.listWorkingTreeFiles(workspace.cwd);
+    expect(preCommitFiles).not.toBeNull();
+    expect(preCommitFiles).toContain("src/tracked.ts");
+    expect(preCommitFiles).toContain("src/untracked.ts");
+    expect(preCommitFiles).toContain("packages/app/src/ok.ts");
+    expect(preCommitFiles).not.toContain(".svelte-kit/output/copied.ts");
+    expect(preCommitFiles).not.toContain("ignored-dir/skip.ts");
+    expect(preCommitFiles).not.toContain("packages/app/generated/skip.ts");
+
+    // Commit tracked file + gitignore, keep untracked file, and delete a tracked file on disk
+    await workspace.writeFile("src/removed-on-disk.ts", "temp");
+    await adapter.stageFiles(
+      [".gitignore", "packages/app/.gitignore", "src/tracked.ts", "src/removed-on-disk.ts"],
+      workspace.cwd,
+    );
+    await adapter.commit("chore: initial commit", workspace.cwd);
+    await workspace.remove("src/removed-on-disk.ts");
+
+    const postCommitFiles = await adapter.listWorkingTreeFiles(workspace.cwd);
+    expect(postCommitFiles).not.toBeNull();
+    expect(postCommitFiles).toContain("src/tracked.ts");
+    expect(postCommitFiles).toContain("src/untracked.ts");
+    expect(postCommitFiles).toContain("packages/app/src/ok.ts");
+    expect(postCommitFiles).not.toContain("src/removed-on-disk.ts");
+    expect(postCommitFiles).not.toContain(".svelte-kit/output/copied.ts");
+    expect(postCommitFiles).not.toContain("ignored-dir/skip.ts");
+    expect(postCommitFiles).not.toContain("packages/app/generated/skip.ts");
+  });
 });
 
 describe("MockVcsAdapter - In-Memory Unit Tests", () => {
@@ -232,6 +282,30 @@ describe("MockVcsAdapter - In-Memory Unit Tests", () => {
         message: "merge: task into dev",
         hash: "merge2",
       },
+    ]);
+  });
+
+  // @verifies RULE-34
+  it("[RULE-34] should simulate listWorkingTreeFiles with null fallback and cloned array output", async () => {
+    const unconfigured = new MockVcsAdapter({ insideWorkTree: true });
+    expect(await unconfigured.listWorkingTreeFiles()).toBeNull();
+
+    const outsideRepo = new MockVcsAdapter({
+      insideWorkTree: false,
+      workingTreeFiles: ["src/index.ts"],
+    });
+    expect(await outsideRepo.listWorkingTreeFiles()).toBeNull();
+
+    const configured = new MockVcsAdapter({
+      insideWorkTree: true,
+      workingTreeFiles: ["src/index.ts", "src/other.ts"],
+    });
+    const files = await configured.listWorkingTreeFiles();
+    expect(files).toEqual(["src/index.ts", "src/other.ts"]);
+    files?.push("mutated.ts");
+    expect(await configured.listWorkingTreeFiles()).toEqual([
+      "src/index.ts",
+      "src/other.ts",
     ]);
   });
 });

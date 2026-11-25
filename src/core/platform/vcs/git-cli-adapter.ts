@@ -286,6 +286,42 @@ export class GitCliAdapter implements IVcsAdapter {
       .filter(Boolean);
   }
 
+  async listWorkingTreeFiles(
+    cwd: string = process.cwd(),
+  ): Promise<string[] | null> {
+    try {
+      const [activeResult, deletedResult] = await Promise.all([
+        execFileAsync(
+          "git",
+          ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+          {
+            cwd,
+            encoding: "utf8",
+            maxBuffer: 20 * 1024 * 1024,
+          },
+        ),
+        execFileAsync("git", ["ls-files", "--deleted", "-z"], {
+          cwd,
+          encoding: "utf8",
+          maxBuffer: 20 * 1024 * 1024,
+        }),
+      ]);
+
+      const deletedSet = new Set(
+        deletedResult.stdout.split("\0").filter(Boolean),
+      );
+      const uniqueFiles = new Set<string>();
+      for (const entry of activeResult.stdout.split("\0")) {
+        if (entry && !deletedSet.has(entry)) {
+          uniqueFiles.add(entry);
+        }
+      }
+      return Array.from(uniqueFiles);
+    } catch {
+      return null;
+    }
+  }
+
   async listLogGrep(
     pattern: string,
     cwd: string = process.cwd(),
