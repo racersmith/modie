@@ -5,7 +5,7 @@
  */
 
 import { readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   parseArtifactFilename,
   type DefinitionRegistry,
@@ -37,22 +37,37 @@ const IGNORED_DIRECTORIES = new Set([
   "target",
 ]);
 
-/**
- * Recursively scans directory for active indexable artifact files.
- * Can be filtered to a specific subtype (RULE, ADR, or TASK).
- */
-export async function scanActiveArtifacts(
-  rootDirOrContext?: string | WorkspaceContext,
-  subtype?: IndexableSubtype,
-  registry?: DefinitionRegistry,
+function matchArtifactFile(
+  filename: string,
+  filepath: string,
+  reg: DefinitionRegistry,
+  targetSubtype?: IndexableSubtype,
+): DiscoveredArtifact | null {
+  const parsed = parseArtifactFilename(filename, reg);
+  if (!parsed) {
+    return null;
+  }
+  if (targetSubtype && parsed.subtype !== targetSubtype) {
+    return null;
+  }
+  return {
+    id: parsed.id,
+    subtype: parsed.subtype,
+    tag: parsed.tag,
+    slug: parsed.slug,
+    filename: parsed.filename,
+    filepath,
+    isArchived: parsed.isArchived,
+    status: "active",
+  };
+}
+
+async function walkFilesystemForArtifacts(
+  rootDir: string,
+  reg: DefinitionRegistry,
+  targetSubtype?: IndexableSubtype,
 ): Promise<DiscoveredArtifact[]> {
-  const ctx = resolveWorkspaceContext(rootDirOrContext);
-  const rootDir = ctx.root;
-  const reg = registry ?? ctx.registry;
   const discovered: DiscoveredArtifact[] = [];
-  const targetSubtype = subtype
-    ? (subtype.toUpperCase() as IndexableSubtype)
-    : undefined;
 
   async function walk(dir: string): Promise<void> {
     let entries;
@@ -68,20 +83,14 @@ export async function scanActiveArtifacts(
           await walk(join(dir, entry.name));
         }
       } else if (entry.isFile()) {
-        const parsed = parseArtifactFilename(entry.name, reg);
-        if (parsed) {
-          if (!targetSubtype || parsed.subtype === targetSubtype) {
-            discovered.push({
-              id: parsed.id,
-              subtype: parsed.subtype,
-              tag: parsed.tag,
-              slug: parsed.slug,
-              filename: parsed.filename,
-              filepath: join(dir, entry.name),
-              isArchived: parsed.isArchived,
-              status: "active",
-            });
-          }
+        const matched = matchArtifactFile(
+          entry.name,
+          join(dir, entry.name),
+          reg,
+          targetSubtype,
+        );
+        if (matched) {
+          discovered.push(matched);
         }
       }
     }
@@ -89,6 +98,48 @@ export async function scanActiveArtifacts(
 
   await walk(rootDir);
   return discovered;
+}
+
+/**
+ * Recursively scans directory for active indexable artifact files.
+ * Uses Git working-tree enumeration when inside a Git repository (honoring `.gitignore`),
+ * falling back to recursive filesystem traversal outside Git worktrees.
+ * Can be filtered to a specific subtype (RULE, ADR, or TASK).
+ */
+export async function scanActiveArtifacts(
+  rootDirOrContext?: string | WorkspaceContext,
+  subtype?: IndexableSubtype,
+  registry?: DefinitionRegistry,
+): Promise<DiscoveredArtifact[]> {
+  const ctx = resolveWorkspaceContext(rootDirOrContext);
+  const rootDir = ctx.root;
+  const reg = registry ?? ctx.registry;
+  const targetSubtype = subtype
+    ? (subtype.toUpperCase() as IndexableSubtype)
+    : undefined;
+
+  const vcsFiles = await ctx.vcs.listWorkingTreeFiles(rootDir);
+  if (vcsFiles !== null) {
+    const discovered: DiscoveredArtifact[] = [];
+    for (const relPath of vcsFiles) {
+      const segments = relPath.split(/[/\\]/);
+      if (segments.slice(0, -1).some((seg) => IGNORED_DIRECTORIES.has(seg))) {
+        continue;
+      }
+      const matched = matchArtifactFile(
+        basename(relPath),
+        join(rootDir, relPath),
+        reg,
+        targetSubtype,
+      );
+      if (matched) {
+        discovered.push(matched);
+      }
+    }
+    return discovered;
+  }
+
+  return walkFilesystemForArtifacts(rootDir, reg, targetSubtype);
 }
 
 /**

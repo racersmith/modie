@@ -90,6 +90,12 @@ export interface IVcsAdapter {
   listTreeFiles(ref: string, cwd?: string): Promise<string[]>;
   listDeletedFiles(pattern?: string, cwd?: string): Promise<string[]>;
   listActiveTrackedFiles(pattern?: string, cwd?: string): Promise<string[]>;
+  /**
+   * Lists existing non-ignored tracked and untracked files in the working tree,
+   * honoring repository, nested, and standard Git ignore rules.
+   * Returns `null` when `cwd` is not inside a Git worktree or Git enumeration is unavailable.
+   */
+  listWorkingTreeFiles(cwd?: string): Promise<string[] | null>;
   listLogGrep(pattern: string, cwd?: string): Promise<string[]>;
 
   // Search & Index Query
