@@ -10,16 +10,28 @@ First-class Antigravity plugin bundle providing ambient architectural governance
 
 ## Development & Dogfooding Workflow
 
-To register this plugin globally for live development in Antigravity:
+By default, running `bun run install:global` from the repository root symlinks the global Antigravity plugin (`~/.gemini/config/plugins/modie`) to the stable `main` worktree (`~/.local/share/modie-main/integrations/antigravity`) so all other repositories stay on release builds.
+
+To temporarily dogfood MCP or hook changes from your active development checkout:
 
 ```bash
-# Symlink this integration bundle into the global Antigravity plugins directory
-ln -sfn "$(pwd)/integrations/antigravity" "$HOME/.gemini/config/plugins/modie"
+# Rebuild dist/bin/ and point the global Antigravity plugin at this checkout
+bun run build:bundle
+bun run plugin:link
 ```
 
-After modifying sources, recompile distribution outputs:
+Then restart or reload the Modie MCP server from the Antigravity Customizations panel or session controls.
+
+After editing sources, recompile before restarting the MCP server:
+
 ```bash
-bun run build
+bun run build:bundle
 ```
 
-Then reset or restart the Modie MCP server from the Antigravity Customizations panel or session controls.
+When finished testing dev changes, switch the global plugin back to stable `main`:
+
+```bash
+bun run plugin:link:main
+```
+
+Check which channel is currently active with `bun run status:global`. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full global install, dogfooding, and deterministic update workflow.

@@ -232,6 +232,8 @@ bun add -d @racersmith/modie
 pnpm add -D @racersmith/modie
 ```
 
+Developing Modie from source? See [CONTRIBUTING.md](CONTRIBUTING.md) for the split-channel global install (`main` everywhere else, current branch build inside this repo) and Antigravity plugin dogfooding workflow.
+
 ## CLI quick reference
 
 Machine-readable output (`--json`, file paths, or `--raw` Markdown) goes to `stdout`; human formatting, tables, and diagnostic messages go to `stderr`, making commands safe to pipe and script.
